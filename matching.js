@@ -45,20 +45,38 @@
     return similarity(gc, ac) >= thr;
   }
 
+  // Scheidingstekens tussen artiesten: & , / + feat. ft. featuring vs en and met with x
+  const SEP = /\s*(?:&|,|\/|\+|\bfeaturing\b|\bfeat\b\.?|\bft\b\.?|\bvs\b\.?|\ben\b|\band\b|\bmet\b|\bwith\b|\bx\b)\s*/i;
+  const SEP_WORDS = new Set(['and', 'en', 'feat', 'ft', 'featuring', 'vs', 'met', 'with', 'x']);
+
+  function splitParts(artist) {
+    return String(artist || '').split(SEP).map(norm).filter(Boolean);
+  }
+
   function artistParts(artist) {
-    const parts = String(artist || '')
-      .split(/\s*(?:&|,|\/|\+|\bfeat\.?|\bft\.?|\bfeaturing\b|\bvs\.?|\ben\b|\band\b)\s*/i)
-      .map(norm).filter(Boolean);
-    return [norm(artist)].concat(parts);
+    return [norm(artist)].concat(splitParts(artist));
+  }
+
+  // zonder scheidingswoorden: "earth wind and fire" en "earth, wind & fire" worden hetzelfde
+  function stripSep(n) {
+    return n.split(' ').filter((w) => !SEP_WORDS.has(w)).join(' ');
   }
 
   function matchTitle(guess, title) {
     return close(norm(guess), norm(title));
   }
 
+  // Maakt niet uit of artiesten gescheiden zijn met &, en, and, feat./ft./featuring of een komma,
+  // en ook niet in welke volgorde. Eén van de artiesten noemen mag ook.
   function matchArtist(guess, artist) {
     const g = norm(guess);
-    return artistParts(artist).some(function (a) { return close(g, a); });
+    if (!g) return false;
+    const answers = artistParts(artist);
+    if (answers.some(function (a) { return close(g, a); })) return true;
+    if (close(stripSep(g), stripSep(norm(artist)))) return true;
+    const gp = splitParts(guess);
+    const ap = splitParts(artist);
+    return gp.length > 0 && gp.every(function (x) { return ap.some(function (a) { return close(x, a); }); });
   }
 
   function matchYear(guess, year) {

@@ -36,3 +36,27 @@ test('jaar: exact, leeg telt niet', () => {
   assert.ok(!M.matchYear('1976', 1975));
   assert.ok(!M.matchYear('', 1975));
 });
+
+test('artiest: scheidingstekens en volgorde maken niet uit', () => {
+  assert.ok(M.matchArtist('Suzan en Freek', 'Suzan & Freek'));
+  assert.ok(M.matchArtist('Suzan and Freek', 'Suzan & Freek'));
+  assert.ok(M.matchArtist('Freek featuring Suzan', 'Suzan & Freek'));
+  assert.ok(M.matchArtist('Lady Gaga feat. Beyoncé', 'Lady Gaga ft. Beyoncé'));
+  assert.ok(M.matchArtist('Lady Gaga & Beyonce', 'Lady Gaga ft. Beyoncé'));
+  assert.ok(M.matchArtist('Earth Wind and Fire', 'Earth, Wind & Fire'));
+  assert.ok(M.matchArtist('Simon and Garfunkel', 'Simon & Garfunkel'));
+  assert.ok(M.matchArtist('Florence and the Machine', 'Florence + The Machine'));
+  assert.ok(M.matchArtist('Coldplay en BTS', 'Coldplay x BTS'));
+  assert.ok(!M.matchArtist('Suzan & Piet', 'Suzan & Freek'));
+  assert.ok(!M.matchArtist('Queen en Madonna', 'Queen & David Bowie'));
+});
+
+test('artiest: elke samenwerking in de lijst werkt met andere scheidingswoorden', () => {
+  const songs = JSON.parse(require('node:fs').readFileSync(__dirname + '/../data/top2000.json', 'utf8')).songs;
+  const fails = [];
+  for (const a of new Set(songs.map((s) => s.a))) {
+    const variants = [a.replace(/&/g, 'en'), a.replace(/&/g, 'and'), a.replace(/\bft\.?/gi, 'featuring'), a.replace(/\bft\.?/gi, '&'), a.replace(/\bft\.?/gi, 'feat.')];
+    for (const v of variants) if (!M.matchArtist(v, a)) fails.push(v + ' <> ' + a);
+  }
+  assert.deepEqual(fails, []);
+});

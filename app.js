@@ -85,7 +85,7 @@
     return { url: r.preview, cover: r.album && (r.album.cover_medium || r.album.cover) };
   }
   async function deezerSearch(song) {
-    const first = song.a.split(/\s*(?:&|,|\/|\+|\bfeat\.?|\bft\.?|\bfeaturing\b|\bvs\.?)\s*/i)[0] || song.a;
+    const first = song.a.split(/\s*(?:&|,|\/|\+|\bfeaturing\b|\bfeat\b\.?|\bft\b\.?|\bvs\b\.?)\s*/i)[0] || song.a;
     const queries = ['artist:"' + song.a + '" track:"' + cleanTitle(song.t) + '"'];
     if (first !== song.a) queries.push('artist:"' + first + '" track:"' + cleanTitle(song.t) + '"');
     queries.push(song.a + ' ' + cleanTitle(song.t));
