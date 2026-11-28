@@ -171,3 +171,12 @@ html[data-theme="bauhaus"] header h1 { font-size: 1.5rem; border-bottom: 5px sol
 .dlg::backdrop { background: rgba(0, 0, 0, .45); }
 .dlg form { display: flex; flex-direction: column; gap: 10px; }
 .dlg h2 { margin: 0; }
+
+/* spelmodus: losse, ruime knoppen (3 + 2 per rij) i.p.v. één krappe balk */
+#modeSeg { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; border: 0; border-radius: 0; overflow: visible; }
+#modeSeg button { grid-column: span 2; padding: 13px 6px; font-size: 1rem; line-height: 1.2; white-space: nowrap;
+  border: var(--bw) solid var(--line); border-radius: var(--radius-s); background: var(--card, transparent); }
+#modeSeg button:nth-child(n+4) { grid-column: span 3; }
+#modeSeg button + button { border-left: var(--bw) solid var(--line); }
+html[data-theme="bauhaus"] #modeSeg button, html[data-theme="bauhaus"] #modeSeg button + button { border-color: #111; }
+#modeSeg button.on { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); font-weight: 700; }
