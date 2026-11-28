@@ -64,23 +64,20 @@ test('rondelabel', () => {
   assert.equal(S.roundLabel('all', []), 'Alle nummers');
 });
 
-test('zwakke plek: laatste antwoord bepaalt de categorieën', () => {
+test('zwakke plek: categorieën sluiten elkaar uit en nummers verplaatsen', () => {
   const ans = [
     { p: 1, ts: 1, a: 0, t: 0 }, { p: 2, ts: 1, a: 1, t: 0 }, { p: 3, ts: 1, a: 0, t: 1 }, { p: 4, ts: 1, a: 1, t: 1 },
-    { p: 1, ts: 2, a: 1, t: 0 },   // artiest nu goed: weg uit artiest/beide, blijft titel fout
-    { p: 2, ts: 2, a: 1, t: 1 }    // alles goed: nergens meer
+    { p: 1, ts: 2, a: 1, t: 0 },   // was beide fout, nu alleen titel fout: verplaatst naar titel
+    { p: 3, ts: 2, a: 1, t: 1 }    // was artiest fout, nu alles goed: weg
   ];
   const w = S.weakSets(ans);
-  assert.deepEqual([...w.title].sort(), [1]);
-  assert.deepEqual([...w.artist].sort(), [3]);
+  assert.deepEqual([...w.title].sort(), [1, 2]);
+  assert.deepEqual([...w.artist], []);
   assert.deepEqual([...w.both], []);
+  const first = S.weakSets(ans.slice(0, 4));
+  assert.deepEqual([...first.title], [2]); assert.deepEqual([...first.artist], [3]); assert.deepEqual([...first.both], [1]);
   const o = S.options(songs, 'weak', ans);
-  assert.deepEqual(o.map((x) => [x.value, x.count]), [['title', 1], ['artist', 1]]);
-  assert.deepEqual(S.filterSongs(songs, 'weak', ['title', 'artist'], ans).map((s) => s.p), [1, 3]);
+  assert.deepEqual(o.map((x) => [x.value, x.count]), [['title', 2]]);
+  assert.deepEqual(S.filterSongs(songs, 'weak', ['title'], ans).map((s) => s.p), [1, 2]);
   assert.equal(S.roundLabel('weak', ['title', 'both']), 'Zwakke plek: Titel fout, Beide fout');
-});
-
-test('zwakke plek: eerste keer fout in beide = in alle drie', () => {
-  const w = S.weakSets([{ p: 2, ts: 1, a: 0, t: 0 }]);
-  assert.ok(w.title.has(2) && w.artist.has(2) && w.both.has(2));
 });

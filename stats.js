@@ -26,17 +26,17 @@
   }
 
   /* Zwakke plek: per nummer telt alleen het laatste antwoord.
-     Titel fout / Artiest fout = dat deel was fout; Beide fout = allebei fout.
-     Een goed antwoord haalt het nummer dus uit de bijbehorende categorie(ën). */
+     Titel fout = alleen de titel fout; Artiest fout = alleen de artiest fout; Beide fout = allebei fout.
+     De categorieën sluiten elkaar uit; een nieuw antwoord kan een nummer dus verplaatsen of weghalen. */
   const WEAK_LABEL = { title: 'Titel fout', artist: 'Artiest fout', both: 'Beide fout' };
   function weakSets(answers) {
     const last = new Map();
     for (const a of answers || []) { const o = last.get(a.p); if (!o || a.ts >= o.ts) last.set(a.p, a); }
     const sets = { title: new Set(), artist: new Set(), both: new Set() };
     for (const [p, a] of last) {
-      if (!a.t) sets.title.add(p);
-      if (!a.a) sets.artist.add(p);
-      if (!a.t && !a.a) sets.both.add(p);
+      if (!a.t && a.a) sets.title.add(p);
+      else if (!a.a && a.t) sets.artist.add(p);
+      else if (!a.a && !a.t) sets.both.add(p);
     }
     return sets;
   }
