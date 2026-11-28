@@ -184,3 +184,18 @@ html[data-theme="bauhaus"] #modeSeg button, html[data-theme="bauhaus"] #modeSeg 
 /* streep tussen modusknoppen en de keuzes eronder */
 #chips:not(:empty) { margin-top: 14px; padding-top: 14px; border-top: var(--bw, 1px) solid var(--line); }
 html[data-theme="bauhaus"] #chips:not(:empty) { border-top-color: #111; }
+
+/* beheerder: menu + deelnemers */
+.head-left { position: relative; }
+.popmenu { position: absolute; top: 100%; left: 0; z-index: 30; min-width: 170px; display: flex; flex-direction: column; margin-top: 4px;
+  background: var(--card, #fff); border: var(--bw) solid var(--line); border-radius: var(--radius-s); overflow: hidden; box-shadow: 0 6px 18px rgba(0,0,0,.18); }
+html[data-theme="bauhaus"] .popmenu { border-color: #111; box-shadow: 4px 4px 0 #111; }
+.popmenu[hidden] { display: none; }
+.popmenu button { padding: 13px 14px; text-align: left; background: transparent; border: 0; border-bottom: 1px solid var(--line); font-size: 1rem; cursor: pointer; color: inherit; }
+.popmenu button:last-child { border-bottom: 0; }
+.ulist { display: flex; flex-direction: column; gap: 8px; }
+.ulist button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 11px 12px; text-align: left; font-size: 1rem; cursor: pointer;
+  border: var(--bw) solid var(--line); border-radius: var(--radius-s); background: transparent; color: inherit; }
+.ulist button small { opacity: .7; font-size: .8rem; }
+.ulist button.on { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+html[data-theme="bauhaus"] .ulist button { border-color: #111; }

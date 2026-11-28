@@ -24,10 +24,18 @@ Zonder instelling werkt alles lokaal op het apparaat. Met Firebase (gratis plan)
 ```
 rules_version = '2';
 service cloud.firestore { match /databases/{db}/documents {
-  match /users/{uid}/{document=**} { allow read, write: if request.auth != null && request.auth.uid == uid; }
+  function isAdmin() { return request.auth != null && request.auth.token.email == 'JOUW_EMAILADRES@gmail.com' && request.auth.token.email_verified == true; }
+  match /users/{uid}/{document=**} {
+    allow read: if request.auth != null && (request.auth.uid == uid || isAdmin());
+    allow write: if request.auth != null && request.auth.uid == uid;
+  }
 } }
 ```
 4. Zet de config in `firebase-config.js` (`window.T2K_FIREBASE = { apiKey, authDomain, projectId, appId }`). Dit zijn geen geheimen.
 
 ## Tests
 `node --test tests/*.test.js`
+
+## Beheerder: overzicht van deelnemers
+
+Alleen het account met het e-mailadres in `isAdmin()` (Firestore-regels hierboven) mag de voortgang van anderen lezen. De app probeert dat bij het inloggen; lukt het, dan verschijnt linksboven een ☰-menu met **Quiz** en **Deelnemers**. Voor andere gebruikers verandert niets. Het e-mailadres staat alleen in de regels, niet in de app.

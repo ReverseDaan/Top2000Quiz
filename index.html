@@ -18,6 +18,11 @@
   <main>
     <header>
       <div class="head-left">
+        <button id="menuBtn" class="ghost small" type="button" hidden aria-haspopup="true" aria-expanded="false" aria-label="Menu">☰</button>
+        <div id="menuList" class="popmenu" role="menu" hidden>
+          <button type="button" role="menuitem" data-go="quiz">Quiz</button>
+          <button type="button" role="menuitem" data-go="users">Deelnemers</button>
+        </div>
         <button id="homeBtn" class="ghost small" type="button" hidden aria-label="Terug naar het hoofdmenu">← Menu</button>
         <h1>Top 2000 Quiz</h1>
       </div>
@@ -29,6 +34,26 @@
 
     <div id="demoBanner" class="banner" hidden></div>
     <div id="authMsg" class="banner err" role="alert" hidden></div>
+
+    <!-- Deelnemers (alleen zichtbaar voor de beheerder) -->
+    <section id="usersView" hidden>
+      <div class="card" id="userDetail" hidden>
+        <div class="card-head">
+          <h2 id="uName"></h2>
+          <div class="seg small" id="uScopeSeg" role="group" aria-label="Weergave">
+            <button type="button" data-uscope="total" class="on">Totaal</button>
+            <button type="button" data-uscope="last">Laatste ronde</button>
+          </div>
+        </div>
+        <div id="uScopeLabel" class="hint"></div>
+        <div id="uOverview"></div>
+      </div>
+      <div class="card">
+        <h2>Deelnemers</h2>
+        <p id="usersHint" class="hint"></p>
+        <div id="usersList" class="ulist"></div>
+      </div>
+    </section>
 
     <!-- Start: spelmodus kiezen + voortgang -->
     <section id="homeView">

@@ -18,7 +18,7 @@
     mode: 'all', values: [], scope: 'round', homeScope: store.get('homeScope', 'total'), resScope: 'round', resultId: null, resultNote: '',
     phase: 'idle', runId: 0, song: null, cover: null, sources: [], switching: false,
     clipStart: 0, clipLen: 30, unlocked: false, lastId: null,
-    user: null, sync: null
+    user: null, sync: null, isAdmin: false
   };
   const audio = $('audio');
 
@@ -51,7 +51,7 @@
     if (state.sync && state.user) {
       clearTimeout(pushTimer);
       pushTimer = setTimeout(() => {
-        state.sync.pushState({ settings: state.settings, rounds: state.rounds, current: state.current, stateUpdated: state.stateUpdated }).catch(() => {});
+        state.sync.pushState({ settings: state.settings, rounds: state.rounds, current: state.current, stateUpdated: state.stateUpdated, profile: { name: state.user.displayName || '', email: state.user.email || '' } }).catch(() => {});
       }, 1500);
     }
   }
@@ -296,7 +296,7 @@
   }
 
   function show(view) {
-    ['homeView', 'quizView', 'resultsView'].forEach((v) => { $(v).hidden = v !== view; });
+    ['homeView', 'quizView', 'resultsView', 'usersView'].forEach((v) => { $(v).hidden = v !== view; });
     $('homeBtn').hidden = view === 'homeView';
     document.body.classList.toggle('sub', view !== 'homeView');
     window.scrollTo(0, 0);
@@ -445,6 +445,75 @@
     renderHome(); show('homeView');
   }
 
+  /* ---------- beheerder: overzicht van deelnemers ---------- */
+  const ad = { sel: null, data: null, scope: 'total' };
+  function setAdmin(on) {
+    state.isAdmin = !!on;
+    $('menuBtn').hidden = !on; $('menuList').hidden = true;
+    if (!on && !$('usersView').hidden) goHome();
+  }
+  const fmtDate = (t) => t ? new Date(t).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' }) : 'onbekend';
+
+  async function openUsers() {
+    state.runId++; audio.pause();
+    if (state.phase === 'loading' || state.phase === 'guessing') state.phase = 'idle';
+    show('usersView');
+    $('userDetail').hidden = true; ad.sel = null;
+    const list = $('usersList'); list.innerHTML = ''; $('usersHint').textContent = 'Laden…';
+    try {
+      const rows = await state.sync.listUsers();
+      $('usersHint').textContent = rows.length ? rows.length + ' deelnemers. Tik op een naam voor het overzicht.' : 'Nog geen deelnemers.';
+      rows.forEach((r) => {
+        const b = document.createElement('button'); b.type = 'button'; b.dataset.uid = r.uid;
+        const me = state.user && r.uid === state.user.uid ? ' (jij)' : '';
+        b.innerHTML = S.esc((r.name || 'Naamloos (' + r.uid.slice(0, 6) + ')') + me) + '<small>' + (r.count === null ? '' : r.count + ' antwoorden · ') + 'laatst actief ' + fmtDate(r.updated) + '</small>';
+        b.addEventListener('click', () => selectUser(r, b));
+        list.appendChild(b);
+      });
+    } catch (e) { $('usersHint').textContent = 'Laden mislukt: ' + (e && e.message ? e.message : e); }
+  }
+
+  async function selectUser(r, btn) {
+    document.querySelectorAll('#usersList button').forEach((x) => x.classList.toggle('on', x === btn));
+    ad.sel = r; ad.data = null; ad.scope = 'total';
+    $('userDetail').hidden = false; $('uName').textContent = r.name || 'Naamloos';
+    $('uScopeLabel').textContent = 'Laden…'; $('uOverview').innerHTML = '';
+    window.scrollTo(0, 0);
+    try { ad.data = await state.sync.loadUser(r.uid); renderUserDetail(); }
+    catch (e) { $('uScopeLabel').textContent = 'Laden mislukt: ' + (e && e.message ? e.message : e); }
+  }
+
+  function renderUserDetail() {
+    if (!ad.data) return;
+    document.querySelectorAll('#uScopeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.uscope === ad.scope));
+    const st = ad.data.state || {}, answers = ad.data.answers;
+    if (ad.scope === 'last') {
+      const all = (st.rounds || []).concat(st.current ? [st.current] : []);
+      const r = all.reduce((best, x) => (!best || x.start > best.start ? x : best), null);
+      if (!r) { $('uScopeLabel').textContent = 'Nog geen ronde gespeeld.'; $('uOverview').innerHTML = overviewHtml([], {}); return; }
+      $('uScopeLabel').textContent = r.label + ' · ' + fmtDate(r.start) + (r.end ? '' : ' (bezig)');
+      $('uOverview').innerHTML = overviewHtml(answers.filter((x) => x.r === r.id), {});
+    } else {
+      $('uScopeLabel').textContent = 'Alle antwoorden bij elkaar';
+      $('uOverview').innerHTML = overviewHtml(answers, {});
+    }
+  }
+
+  $('menuBtn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    const m = $('menuList'); m.hidden = !m.hidden; $('menuBtn').setAttribute('aria-expanded', String(!m.hidden));
+  });
+  document.addEventListener('click', () => { $('menuList').hidden = true; $('menuBtn').setAttribute('aria-expanded', 'false'); });
+  $('menuList').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-go]'); if (!b) return;
+    $('menuList').hidden = true;
+    if (b.dataset.go === 'users') openUsers(); else goHome();
+  });
+  $('uScopeSeg').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-uscope]');
+    if (b) { ad.scope = b.dataset.uscope; renderUserDetail(); }
+  });
+
   /* ---------- events ---------- */
   $('homeBtn').addEventListener('click', goHome);
   $('modeSeg').addEventListener('click', (e) => {
@@ -551,6 +620,7 @@
 
   async function onUser(u) {
     state.user = u; renderAuth();
+    if (!u) setAdmin(false);
     if (u) $('authMsg').hidden = true;
     if (!u) return;
     $('syncInfo').textContent = 'Synchroniseren…';
@@ -562,6 +632,7 @@
       const remote = await state.sync.reconcile(state.answers);
       mergeRemote(remote);
       if (state.phase === 'idle' && !$('homeView').hidden) renderHome();
+      state.sync.isAdmin().then(setAdmin);
       $('syncInfo').textContent = 'Gesynchroniseerd als ' + (u.displayName || u.email || 'gebruiker') + '.';
     } catch (e) { $('syncInfo').textContent = 'Synchroniseren mislukt: ' + (e && e.message ? e.message : e); }
   }

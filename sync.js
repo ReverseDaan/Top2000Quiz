@@ -2,7 +2,7 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
 import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut as fbSignOut }
   from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
-import { getFirestore, doc, getDoc, setDoc, collection, getDocs, writeBatch }
+import { getFirestore, doc, getDoc, setDoc, collection, getDocs, writeBatch, query, limit, getCountFromServer }
   from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
 
 const clean = (o) => JSON.parse(JSON.stringify(o)); // Firestore accepteert geen undefined
@@ -32,6 +32,28 @@ export async function init(cfg, hooks) {
 
     pushAnswer(a) { return setDoc(doc(db, 'users', uid(), 'answers', a.id), clean(a)); },
     pushState(s) { return setDoc(doc(db, 'users', uid()), clean(s)); },
+
+    // Beheerder = mag de hele users-collectie lezen (bepaald door de Firestore-regels, niet door de app).
+    async isAdmin() {
+      try { await getDocs(query(collection(db, 'users'), limit(1))); return true; }
+      catch (e) { return false; }
+    },
+    async listUsers() {
+      const snap = await getDocs(collection(db, 'users'));
+      const rows = [];
+      snap.forEach((d) => { const v = d.data() || {}; rows.push({ uid: d.id, name: (v.profile && (v.profile.name || v.profile.email)) || '', email: (v.profile && v.profile.email) || '', updated: v.stateUpdated || 0 }); });
+      await Promise.all(rows.map(async (r) => {
+        try { r.count = (await getCountFromServer(collection(db, 'users', r.uid, 'answers'))).data().count; } catch (e) { r.count = null; }
+      }));
+      return rows.sort((a, b) => b.updated - a.updated);
+    },
+    async loadUser(id) {
+      const snap = await getDocs(collection(db, 'users', id, 'answers'));
+      const answers = []; snap.forEach((d) => answers.push(d.data()));
+      answers.sort((a, b) => a.ts - b.ts);
+      const st = await getDoc(doc(db, 'users', id));
+      return { answers: answers, state: st.exists() ? st.data() : {} };
+    },
 
     // Nieuw account = online nog geen antwoorden en geen opgeslagen toestand.
     async isNewAccount() {
