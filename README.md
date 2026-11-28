@@ -12,7 +12,9 @@ PWA die bijhoudt hoe goed je de NPO Radio 2 Top 2000 kent. Een fragment (30 of 2
 `data/top2000.json`: `{ meta, songs: [{ p, t, a, y, gn?, g?, d? }] }` (positie, titel, artiest, jaar, genre, geslacht m/v/x, Deezer-id).
 Nu nog een demo-lijst. Vervang met `node tools/build-list.mjs lijst.csv 2025` (CSV: positie;titel;artiest;jaar).
 
-Genre en geslacht staan niet in de officiële lijst. Verrijk ze daarna automatisch (Deezer + MusicBrainz): Actions → "Verrijk lijst" → Run workflow, of lokaal `node tools/enrich.mjs` (±30 min). Zonder die gegevens zijn de modi Genre en Geslacht leeg.
+**Genre** (veld `gn`) komt van Deezer (album-genre, via de workflow "Verrijk lijst" of `node tools/enrich.mjs`). Ontbrekende genres vult `python3 tools/genre-fill.py` aan: eerst via andere nummers van dezelfde artiest, anders met een eigen inschatting. Deezer-genres zijn grof (vooral Pop, Rock, Alternative).
+
+**Voor wie** (veld `g`: `m` = voor mannen, `v` = voor vrouwen) is een eigen, stereotiepe inschatting per artiest, geen kenmerk van de artiest zelf. Aanpassen: pas de lijst `V` in `tools/audience.py` aan, of zet uitzonderingen per positie in `data/audience-overrides.json` (`{"1": "v"}`), en draai `python3 tools/audience.py`.
 
 ## Inloggen (Google) en voortgang synchroniseren
 Zonder instelling werkt alles lokaal op het apparaat. Met Firebase (gratis plan) wordt je voortgang gekoppeld aan je account:
