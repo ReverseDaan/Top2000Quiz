@@ -1,0 +1,22 @@
+{
+  "meta": { "edition": 2025, "demo": true },
+  "songs": [
+    { "p": 1, "t": "Bohemian Rhapsody", "a": "Queen", "y": 1975 },
+    { "p": 2, "t": "Piano Man", "a": "Billy Joel", "y": 1973 },
+    { "p": 3, "t": "Hotel California", "a": "Eagles", "y": 1976 },
+    { "p": 4, "t": "Fix You", "a": "Coldplay", "y": 2005 },
+    { "p": 5, "t": "Roller Coaster", "a": "Danny Vera", "y": 2019 },
+    { "p": 111, "t": "Under The Bridge", "a": "Red Hot Chili Peppers", "y": 1992 },
+    { "p": 112, "t": "Deutschland", "a": "Rammstein", "y": 2019 },
+    { "p": 113, "t": "I Still Haven't Found What I'm Looking For", "a": "U2", "y": 1987 },
+    { "p": 1272, "t": "Sharp Dressed Man", "a": "ZZ Top", "y": 1983 },
+    { "p": 1273, "t": "This Town", "a": "Niall Horan", "y": 2016 },
+    { "p": 1274, "t": "Natural", "a": "Imagine Dragons", "y": 2018 },
+    { "p": 1275, "t": "Non Non Rien n'a Changé", "a": "Les Poppys", "y": 1971 },
+    { "p": 1276, "t": "Start Me Up", "a": "The Rolling Stones", "y": 1981 },
+    { "p": 1443, "t": "We Are Never Ever Getting Back Together (Taylor's Version)", "a": "Taylor Swift", "y": 2021 },
+    { "p": 1454, "t": "Vertigo", "a": "U2", "y": 2004 },
+    { "p": 1490, "t": "I'm Not So Tough", "a": "Ilse DeLange", "y": 1998 },
+    { "p": 1493, "t": "Uptown Girl", "a": "Billy Joel", "y": 1983 }
+  ]
+}
