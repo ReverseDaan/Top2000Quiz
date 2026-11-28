@@ -4,7 +4,7 @@
   else root.Stats = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   const OUTCOME_LABEL = { artist: 'Alleen artiest', title: 'Alleen titel', both: 'Beide goed', none: 'Beide fout' };
-  const GENDER_LABEL = { m: 'Man', v: 'Vrouw' };
+  const GENDER_LABEL = { m: 'Voor mannen', v: 'Voor vrouwen' };
 
   function outcome(a, t) { return a && t ? 'both' : a ? 'artist' : t ? 'title' : 'none'; }
   function decadeOf(y) { return Math.floor(y / 10) * 10; }

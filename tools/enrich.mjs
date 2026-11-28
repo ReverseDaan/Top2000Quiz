@@ -1,5 +1,5 @@
-// Verrijkt data/top2000.json met: d (Deezer-track-id), gn (genre via Deezer), g (m/v/x via MusicBrainz).
-// Gebruik: node tools/enrich.mjs [--limit N]   (Node 18+, internet nodig; duurt ~20-40 min voor 2000 nummers)
+// Verrijkt data/top2000.json met: d (Deezer-track-id) en gn (genre, uit het album op Deezer). 'g' (voor mannen/vrouwen) komt uit tools/audience.py.
+// Gebruik: node tools/enrich.mjs [--limit N]   (Node 18+, internet nodig; duurt ~10-15 min voor 2000 nummers)
 // Stopt je het script, dan hervat je door het opnieuw te starten: alleen ontbrekende velden worden gevuld.
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -20,13 +20,6 @@ async function throttled(host, gap, url, fetchFn) {
     return res.json();
   }
   throw new Error('te veel verzoeken: ' + url);
-}
-
-export function mapGender(mb) {
-  if (!mb) return undefined;
-  if (mb.type === 'Person') return mb.gender === 'Male' ? 'm' : mb.gender === 'Female' ? 'v' : undefined;
-  if (mb.type === 'Group' || mb.type === 'Orchestra' || mb.type === 'Choir') return 'x';
-  return undefined;
 }
 
 export async function findTrack(song, fetchFn = fetch) {
@@ -52,30 +45,18 @@ export async function genreOfAlbum(albumId, fetchFn = fetch) {
   return g && g.name && g.id !== -1 ? g.name : undefined;
 }
 
-export async function genderOfArtist(name, fetchFn = fetch) {
-  const url = 'https://musicbrainz.org/ws/2/artist/?fmt=json&limit=3&query=' + encodeURIComponent('artist:"' + name + '"');
-  const res = await throttled('mb', 1100, url, fetchFn);
-  const hit = (res.artists || []).find((a) => (a.score || 0) >= 90 && (M.norm(a.name) === M.norm(name) || (a['sort-name'] && M.norm(a['sort-name']) === M.norm(name))));
-  return mapGender(hit);
-}
-
 export async function enrichAll(songs, { limit = Infinity, fetchFn = fetch, log = console.log } = {}) {
   const artistCache = new Map();
   let done = 0;
   for (const s of songs) {
     if (done >= limit) break;
-    const need = !s.d || s.gn === undefined || s.g === undefined;
+    const need = !s.d || s.gn === undefined;
     if (!need) continue;
     done++;
     try {
-      if (!s.d || s.gn === undefined) {
+      {
         const t = await findTrack(s, fetchFn);
         if (t) { s.d = s.d || t.id; if (s.gn === undefined) { const gn = await genreOfAlbum(t.albumId, fetchFn); if (gn) s.gn = gn; } }
-      }
-      if (s.g === undefined) {
-        if (!artistCache.has(s.a)) artistCache.set(s.a, await genderOfArtist(s.a, fetchFn));
-        const g = artistCache.get(s.a);
-        if (g) s.g = g;
       }
     } catch (e) { log('overgeslagen #' + s.p + ' ' + s.t + ': ' + e.message); }
     if (done % 25 === 0) log(done + ' verwerkt (laatste: #' + s.p + ')');
@@ -93,5 +74,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   await enrichAll(data.songs, { limit, log: (m) => { orig(m); if (++n % 4 === 0) writeFileSync(file, JSON.stringify(data)); } });
   writeFileSync(file, JSON.stringify(data));
   const c = (k) => data.songs.filter((s) => s[k] !== undefined).length;
-  orig('Klaar: ' + data.songs.length + ' nummers, Deezer-id ' + c('d') + ', genre ' + c('gn') + ', geslacht ' + c('g'));
+  orig('Klaar: ' + data.songs.length + ' nummers, Deezer-id ' + c('d') + ', genre ' + c('gn'));
 }

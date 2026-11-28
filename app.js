@@ -234,19 +234,19 @@
   function selection() { return S.filterSongs(state.songs, state.mode, state.values); }
 
   function renderHome() {
-    let missing = false;
+    const missing = [];
     document.querySelectorAll('#modeSeg button').forEach((b) => {
       const m = b.dataset.mode;
       const off = (m === 'genre' || m === 'gender') && !S.options(state.songs, m).length;
       b.disabled = off; b.title = off ? 'Binnenkort beschikbaar' : '';
-      if (off) missing = true;
+      if (off) missing.push(b.textContent);
       b.classList.toggle('on', m === state.mode);
     });
     if ((state.mode === 'genre' || state.mode === 'gender') && $('modeSeg').querySelector('[data-mode=' + state.mode + ']').disabled) { state.mode = 'all'; state.values = []; }
     const chips = $('chips');
     chips.innerHTML = '';
     let hint = '';
-    if (state.mode === 'all') hint = 'Alle ' + state.songs.length + ' nummers.' + (missing ? ' Genre en Geslacht volgen binnenkort.' : '');
+    if (state.mode === 'all') hint = 'Alle ' + state.songs.length + ' nummers.' + (missing.length ? ' ' + missing.join(' en ') + ' volgt binnenkort.' : '');
     else {
       const opts = S.options(state.songs, state.mode);
       if (!opts.length) hint = 'Voor deze modus staan nog geen gegevens in de lijst (zie README: lijst verrijken).';

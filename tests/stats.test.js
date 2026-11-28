@@ -31,7 +31,7 @@ test('summarize telt categorieën en percentages', () => {
 test('opties en filter per spelmodus', () => {
   assert.deepEqual(S.options(songs, 'decade').map((o) => o.value), [1970, 1980, 2000]);
   assert.deepEqual(S.options(songs, 'genre').map((o) => o.label), ['Pop', 'Rock']);
-  assert.deepEqual(S.options(songs, 'gender').map((o) => o.label), ['Man', 'Vrouw']); // 'x' (groep) hoort er niet bij
+  assert.deepEqual(S.options(songs, 'gender').map((o) => o.label), ['Voor mannen', 'Voor vrouwen']); // alleen m/v
   assert.deepEqual(S.filterSongs(songs, 'decade', [1980]).map((s) => s.p), [2, 3]);
   assert.deepEqual(S.filterSongs(songs, 'genre', ['Pop']).map((s) => s.p), [2, 3]);
   assert.deepEqual(S.filterSongs(songs, 'gender', ['v']).map((s) => s.p), [3]);
@@ -60,6 +60,6 @@ test('grafiek: veel antwoorden blijven binnen maximale hoogte', () => {
 
 test('rondelabel', () => {
   assert.equal(S.roundLabel('decade', [1980, 1990]), 'Decennium: 1980s, 1990s');
-  assert.equal(S.roundLabel('gender', ['v']), 'Geslacht: Vrouw');
+  assert.equal(S.roundLabel('gender', ['v']), 'Geslacht: Voor vrouwen');
   assert.equal(S.roundLabel('all', []), 'Alle nummers');
 });
