@@ -25,8 +25,30 @@
     return s;
   }
 
+  /* Zwakke plek: per nummer telt alleen het laatste antwoord.
+     Titel fout / Artiest fout = dat deel was fout; Beide fout = allebei fout.
+     Een goed antwoord haalt het nummer dus uit de bijbehorende categorie(ën). */
+  const WEAK_LABEL = { title: 'Titel fout', artist: 'Artiest fout', both: 'Beide fout' };
+  function weakSets(answers) {
+    const last = new Map();
+    for (const a of answers || []) { const o = last.get(a.p); if (!o || a.ts >= o.ts) last.set(a.p, a); }
+    const sets = { title: new Set(), artist: new Set(), both: new Set() };
+    for (const [p, a] of last) {
+      if (!a.t) sets.title.add(p);
+      if (!a.a) sets.artist.add(p);
+      if (!a.t && !a.a) sets.both.add(p);
+    }
+    return sets;
+  }
+
   /* Keuzes per spelmodus, afgeleid uit de lijst zelf */
-  function options(songs, mode) {
+  function options(songs, mode, answers) {
+    if (mode === 'weak') {
+      const sets = weakSets(answers), known = new Set(songs.map((s) => s.p));
+      return ['title', 'artist', 'both'].map((k) => ({
+        value: k, label: WEAK_LABEL[k], count: Array.from(sets[k]).filter((p) => known.has(p)).length
+      })).filter((o) => o.count > 0);
+    }
     const counts = new Map();
     for (const s of songs) {
       let key = null;
@@ -45,9 +67,14 @@
     return out;
   }
 
-  function filterSongs(songs, mode, values) {
+  function filterSongs(songs, mode, values, answers) {
     if (!mode || mode === 'all') return songs.slice();
     const set = new Set(values);
+    if (mode === 'weak') {
+      const sets = weakSets(answers), pick = new Set();
+      for (const v of values) if (sets[v]) for (const p of sets[v]) pick.add(p);
+      return songs.filter((s) => pick.has(s.p));
+    }
     return songs.filter((s) => {
       if (mode === 'decade') return set.has(decadeOf(s.y));
       if (mode === 'genre') return set.has(s.gn);
@@ -58,8 +85,8 @@
 
   function roundLabel(mode, values) {
     if (!mode || mode === 'all') return 'Alle nummers';
-    const name = { decade: 'Decennium', genre: 'Genre', gender: 'Geslacht' }[mode];
-    const lab = values.map((v) => (mode === 'decade' ? v + 's' : mode === 'gender' ? GENDER_LABEL[v] : v));
+    const name = { decade: 'Decennium', genre: 'Genre', gender: 'Geslacht', weak: 'Zwakke plek' }[mode];
+    const lab = values.map((v) => (mode === 'decade' ? v + 's' : mode === 'gender' ? GENDER_LABEL[v] : mode === 'weak' ? WEAK_LABEL[v] : v));
     return name + ': ' + lab.join(', ');
   }
 
@@ -124,6 +151,6 @@
   return {
     OUTCOME_LABEL: OUTCOME_LABEL, outcome: outcome, decadeOf: decadeOf, pct: pct, summarize: summarize,
     options: options, filterSongs: filterSongs, roundLabel: roundLabel, yearRange: yearRange,
-    layoutPlot: layoutPlot, plotSvg: plotSvg, esc: esc
+    layoutPlot: layoutPlot, plotSvg: plotSvg, esc: esc, weakSets: weakSets
   };
 });
