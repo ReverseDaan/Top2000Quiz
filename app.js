@@ -16,7 +16,7 @@
     answers: store.get('answers', []), rounds: store.get('rounds', []), current: store.get('current', null),
     stateUpdated: store.get('stateUpdated', 0),
     mode: 'all', values: [], scope: 'round',
-    phase: 'idle', song: null, cover: null, sources: [], switching: false,
+    phase: 'idle', runId: 0, song: null, cover: null, sources: [], switching: false,
     clipStart: 0, clipLen: 30, unlocked: false, lastId: null,
     user: null, sync: null
   };
@@ -279,6 +279,8 @@
 
   function show(view) {
     ['homeView', 'quizView', 'resultsView'].forEach((v) => { $(v).hidden = v !== view; });
+    $('homeBtn').hidden = view === 'homeView';
+    document.body.classList.toggle('sub', view !== 'homeView');
     window.scrollTo(0, 0);
   }
 
@@ -288,7 +290,7 @@
   function startRound() {
     const list = selection();
     if (!list.length) return;
-    if (state.current && !confirm('Je huidige ronde wordt afgerond. Doorgaan?')) return;
+    if (state.current && !confirm('Je lopende ronde wordt afgerond en bewaard in je voortgang. Nieuwe ronde starten?')) return;
     if (state.current) finishRound(true);
     unlockAudio();
     state.current = {
@@ -319,6 +321,8 @@
   async function nextRound() {
     if (state.phase === 'loading' || !state.current) return;
     state.phase = 'loading';
+    const run = state.runId;
+    while (state.switching) await new Promise((r) => setTimeout(r, 100));
     $('result').hidden = true; $('nextBtn').hidden = true; $('swapBtn').hidden = true;
     $('playBtn').disabled = true;
     ['artist', 'title', 'year', 'checkBtn', 'skipBtn'].forEach((id) => { $(id).disabled = true; });
@@ -335,8 +339,10 @@
       if (song.d) state.sources.push(() => deezerById(song));
       state.sources.push(() => deezerSearch(song), () => itunesSearch(song));
       ok = await tryNextSource();
+      if (run !== state.runId) { state.phase = 'idle'; return; }
       if (!ok) { state.current.idx++; touchState(); }
     }
+    if (run !== state.runId) { state.phase = 'idle'; return; }
     if (!ok) {
       state.phase = 'idle';
       setStatus('Geen fragment gevonden. Controleer je verbinding.');
@@ -403,7 +409,15 @@
     show('resultsView');
   }
 
+  function goHome() {
+    state.runId++;                       // lopende zoekacties van deze ronde afbreken
+    audio.pause();
+    if (state.phase === 'loading' || state.phase === 'guessing') state.phase = 'idle';
+    renderHome(); show('homeView');
+  }
+
   /* ---------- events ---------- */
+  $('homeBtn').addEventListener('click', goHome);
   $('modeSeg').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-mode]');
     if (!b || b.dataset.mode === state.mode) return;
