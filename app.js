@@ -536,12 +536,29 @@
     touchState();
   }
 
+  // Eenmalig, bij het eerste inloggen met een nieuw account: lokale punten meenemen of niet.
+  function askMigrate(n) {
+    return new Promise((resolve) => {
+      const d = $('migDlg');
+      $('migText').textContent = 'Op dit apparaat staan al ' + n + (n === 1 ? ' antwoord' : ' antwoorden') + '. Wil je die aan dit account koppelen?';
+      const done = (v) => { d.close(); resolve(v); };
+      $('migKeep').onclick = () => done(true);
+      $('migFresh').onclick = () => done(false);
+      d.addEventListener('cancel', (e) => e.preventDefault(), { once: true }); // niet wegklikken zonder keuze
+      d.showModal();
+    });
+  }
+
   async function onUser(u) {
     state.user = u; renderAuth();
     if (u) $('authMsg').hidden = true;
     if (!u) return;
     $('syncInfo').textContent = 'Synchroniseren…';
     try {
+      if (state.answers.length && await state.sync.isNewAccount()) {
+        const keep = await askMigrate(state.answers.length);
+        if (!keep) { state.answers = []; state.rounds = []; state.current = null; state.lastId = null; persistAnswers(); touchState(); }
+      }
       const remote = await state.sync.reconcile(state.answers);
       mergeRemote(remote);
       if (state.phase === 'idle' && !$('homeView').hidden) renderHome();

@@ -33,6 +33,15 @@ export async function init(cfg, hooks) {
     pushAnswer(a) { return setDoc(doc(db, 'users', uid(), 'answers', a.id), clean(a)); },
     pushState(s) { return setDoc(doc(db, 'users', uid()), clean(s)); },
 
+    // Nieuw account = online nog geen antwoorden en geen opgeslagen toestand.
+    async isNewAccount() {
+      const id = uid();
+      const snap = await getDocs(collection(db, 'users', id, 'answers'));
+      if (snap.size > 0) return false;
+      const st = await getDoc(doc(db, 'users', id));
+      return !st.exists();
+    },
+
     // Stuurt lokale antwoorden die nog niet online staan omhoog; geeft online-only antwoorden + toestand terug.
     async reconcile(localAnswers) {
       const id = uid();
