@@ -492,6 +492,23 @@
   });
 
   /* ---------- inloggen (optioneel, Firebase) ---------- */
+  const AUTH_HELP = {
+    'auth/unauthorized-domain': 'Dit domein is nog niet toegestaan. Firebase → Authentication → Settings → Authorized domains → voeg reversedaan.github.io toe.',
+    'auth/operation-not-allowed': 'Google-inloggen staat nog uit. Firebase → Authentication → Sign-in method → Google → Enable.',
+    'auth/popup-blocked': 'Je browser blokkeerde het inlogvenster. Sta pop-ups toe voor deze site en probeer opnieuw.',
+    'auth/popup-closed-by-user': 'Het inlogvenster is gesloten voordat je was ingelogd. Opent er geen venster, open de app dan in de browser in plaats van de geïnstalleerde app.',
+    'auth/cancelled-popup-request': 'Het inlogvenster is gesloten of er werd al een ander venster geopend. Probeer opnieuw.',
+    'auth/network-request-failed': 'Geen verbinding met Google. Probeer opnieuw als je online bent.',
+    'auth/web-storage-unsupported': 'Deze browser blokkeert opslag die inloggen nodig heeft. Zet cookies/website-gegevens aan of gebruik een andere browser.'
+  };
+  function authMsg(e, fallback) {
+    const code = e && e.code ? e.code : '';
+    const box = $('authMsg');
+    if (!e && !fallback) { box.hidden = true; return; }
+    box.textContent = (AUTH_HELP[code] || fallback || 'Inloggen mislukt.') + (code ? ' (' + code + ')' : (e && e.message ? ' (' + e.message + ')' : ''));
+    box.hidden = false;
+    if (window.console) console.error('inloggen:', e);
+  }
   function renderAuth() {
     const cfg = window.T2K_FIREBASE;
     $('authBtn').textContent = state.user ? 'Uitloggen' : 'Inloggen';
@@ -521,6 +538,7 @@
 
   async function onUser(u) {
     state.user = u; renderAuth();
+    if (u) $('authMsg').hidden = true;
     if (!u) return;
     $('syncInfo').textContent = 'Synchroniseren…';
     try {
@@ -536,17 +554,23 @@
     if (!window.T2K_FIREBASE) return;
     try {
       const mod = await import('./sync.js');
-      state.sync = await mod.init(window.T2K_FIREBASE, { onUser: onUser });
-    } catch (e) { $('syncInfo').textContent = 'Inloggen niet beschikbaar (offline?).'; }
+      state.sync = await mod.init(window.T2K_FIREBASE, { onUser: onUser, onError: (e) => authMsg(e) });
+    } catch (e) {
+      state.syncError = e;
+      $('syncInfo').textContent = 'Inloggen niet beschikbaar (offline?).';
+    }
   }
 
   $('authBtn').addEventListener('click', async () => {
-    if (!window.T2K_FIREBASE) { alert('Inloggen is nog niet ingesteld. Zie de README voor de Firebase-stappen.'); return; }
-    if (!state.sync) { alert('Inloggen is nu niet beschikbaar. Ben je online?'); return; }
+    authMsg(null);
+    if (!window.T2K_FIREBASE) { authMsg(null, 'Inloggen is nog niet ingesteld. Zie de README voor de Firebase-stappen.'); return; }
+    if (!state.sync) { authMsg(state.syncError || null, 'Inloggen kon niet laden. Ben je online? Ververs de pagina en probeer opnieuw.'); return; }
+    const btn = $('authBtn'), label = btn.textContent;
     try {
       if (state.user) { if (confirm('Uitloggen?')) await state.sync.signOut(); }
-      else await state.sync.signIn();
-    } catch (e) { alert('Inloggen mislukt: ' + (e && e.message ? e.message : e)); }
+      else { btn.disabled = true; btn.textContent = 'Bezig…'; await state.sync.signIn(); }
+    } catch (e) { authMsg(e, 'Inloggen mislukt.'); }
+    finally { btn.disabled = false; renderAuth(); }
   });
 
   /* ---------- start ---------- */

@@ -14,7 +14,7 @@ export async function init(cfg, hooks) {
   const provider = new GoogleAuthProvider();
   let user = null;
 
-  getRedirectResult(auth).catch(() => {});
+  getRedirectResult(auth).catch((e) => { if (hooks.onError) hooks.onError(e); });
   onAuthStateChanged(auth, (u) => { user = u; hooks.onUser(u); });
 
   const uid = () => { if (!user) throw new Error('niet ingelogd'); return user.uid; };
@@ -24,7 +24,7 @@ export async function init(cfg, hooks) {
       try { await signInWithPopup(auth, provider); }
       catch (e) {
         if (e && (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment')) await signInWithRedirect(auth, provider);
-        else if (!e || e.code !== 'auth/popup-closed-by-user') throw e;
+        else throw e;
       }
     },
     signOut() { return fbSignOut(auth); },
