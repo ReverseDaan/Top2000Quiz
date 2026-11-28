@@ -68,6 +68,7 @@ html[data-theme="bauhaus"] .seg { border-color: #111; }
 .seg button { flex: 1; padding: 10px 6px; border: 0; background: transparent; cursor: pointer; font-size: .9rem; }
 .seg button + button { border-left: var(--bw) solid var(--line); }
 html[data-theme="bauhaus"] .seg button + button { border-left-color: #111; }
+.seg button:disabled { opacity: .35; cursor: default; }
 .seg button.on { background: var(--accent); color: var(--accent-ink); font-weight: 700; }
 .seg.small button { padding: 6px 10px; font-size: .8rem; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; min-height: 8px; }

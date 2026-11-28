@@ -85,7 +85,10 @@
     return { url: r.preview, cover: r.album && (r.album.cover_medium || r.album.cover) };
   }
   async function deezerSearch(song) {
-    const queries = ['artist:"' + song.a + '" track:"' + cleanTitle(song.t) + '"', song.a + ' ' + cleanTitle(song.t)];
+    const first = song.a.split(/\s*(?:&|,|\/|\+|\bfeat\.?|\bft\.?|\bfeaturing\b|\bvs\.?)\s*/i)[0] || song.a;
+    const queries = ['artist:"' + song.a + '" track:"' + cleanTitle(song.t) + '"'];
+    if (first !== song.a) queries.push('artist:"' + first + '" track:"' + cleanTitle(song.t) + '"');
+    queries.push(song.a + ' ' + cleanTitle(song.t));
     let best = null;
     for (const q of queries) {
       let res;
@@ -231,11 +234,19 @@
   function selection() { return S.filterSongs(state.songs, state.mode, state.values); }
 
   function renderHome() {
-    document.querySelectorAll('#modeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.mode === state.mode));
+    let missing = false;
+    document.querySelectorAll('#modeSeg button').forEach((b) => {
+      const m = b.dataset.mode;
+      const off = (m === 'genre' || m === 'gender') && !S.options(state.songs, m).length;
+      b.disabled = off; b.title = off ? 'Binnenkort beschikbaar' : '';
+      if (off) missing = true;
+      b.classList.toggle('on', m === state.mode);
+    });
+    if ((state.mode === 'genre' || state.mode === 'gender') && $('modeSeg').querySelector('[data-mode=' + state.mode + ']').disabled) { state.mode = 'all'; state.values = []; }
     const chips = $('chips');
     chips.innerHTML = '';
     let hint = '';
-    if (state.mode === 'all') hint = 'Alle ' + state.songs.length + ' nummers.';
+    if (state.mode === 'all') hint = 'Alle ' + state.songs.length + ' nummers.' + (missing ? ' Genre en Geslacht volgen binnenkort.' : '');
     else {
       const opts = S.options(state.songs, state.mode);
       if (!opts.length) hint = 'Voor deze modus staan nog geen gegevens in de lijst (zie README: lijst verrijken).';
