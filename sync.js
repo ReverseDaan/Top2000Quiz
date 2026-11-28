@@ -12,6 +12,7 @@ export async function init(cfg, hooks) {
   const auth = getAuth(app);
   const db = getFirestore(app);
   const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' }); // altijd het accountkeuzescherm tonen
   let user = null;
 
   getRedirectResult(auth).catch((e) => { if (hooks.onError) hooks.onError(e); });
