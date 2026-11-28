@@ -15,7 +15,7 @@
     settings: Object.assign({ length: 30, year: true }, store.get('settings', {})),
     answers: store.get('answers', []), rounds: store.get('rounds', []), current: store.get('current', null),
     stateUpdated: store.get('stateUpdated', 0),
-    mode: 'all', values: [], scope: 'round',
+    mode: 'all', values: [], scope: 'round', homeScope: store.get('homeScope', 'total'), resScope: 'round', resultId: null, resultNote: '',
     phase: 'idle', runId: 0, song: null, cover: null, sources: [], switching: false,
     clipStart: 0, clipLen: 30, unlocked: false, lastId: null,
     user: null, sync: null
@@ -227,7 +227,7 @@
     const list = state.scope === 'all' ? state.answers : (c ? roundAnswers(c.id) : []);
     $('liveOverview').innerHTML = overviewHtml(list, { lastId: state.lastId });
     document.querySelectorAll('#scopeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.scope === state.scope));
-    if (c) $('roundCount').textContent = roundAnswers(c.id).length + ' beantwoord · ' + c.order.length + ' nummers in selectie';
+    if (c) $('roundCount').textContent = Math.min(c.idx + (state.phase === 'guessing' ? 1 : 0), c.order.length) + ' van ' + c.order.length + ' nummers';
   }
 
   /* ---------- weergave: start ---------- */
@@ -273,8 +273,26 @@
     $('resumeBox').hidden = !c;
     if (c) $('resumeInfo').textContent = 'Ronde bezig: ' + c.label + ' · ' + roundAnswers(c.id).length + ' antwoorden';
 
-    $('homeOverview').innerHTML = overviewHtml(state.answers, {});
+    renderHomeProgress();
     renderScore();
+  }
+
+  function lastRound() {
+    const all = state.rounds.concat(state.current ? [state.current] : []);
+    return all.reduce((best, r) => (!best || r.start > best.start ? r : best), null);
+  }
+
+  function renderHomeProgress() {
+    document.querySelectorAll('#homeScopeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.hscope === state.homeScope));
+    if (state.homeScope === 'last') {
+      const r = lastRound();
+      if (!r) { $('homeScopeLabel').textContent = 'Nog geen ronde gespeeld.'; $('homeOverview').innerHTML = overviewHtml([], {}); return; }
+      $('homeScopeLabel').textContent = r.label + ' · ' + new Date(r.start).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' }) + (r.end ? '' : ' (bezig)');
+      $('homeOverview').innerHTML = overviewHtml(roundAnswers(r.id), {});
+    } else {
+      $('homeScopeLabel').textContent = 'Alle antwoorden bij elkaar';
+      $('homeOverview').innerHTML = overviewHtml(state.answers, {});
+    }
   }
 
   function show(view) {
@@ -314,12 +332,13 @@
   function peekSong() {
     const c = state.current;
     if (!c) return null;
-    if (c.idx >= c.order.length) { shuffle(c.order); c.idx = 0; }
+    if (c.idx >= c.order.length) return null;   // alle nummers geweest: ronde is uit
     return state.byP.get(c.order[c.idx]);
   }
 
   async function nextRound() {
     if (state.phase === 'loading' || !state.current) return;
+    if (state.current.idx >= state.current.order.length) { finishRound(false, true); return; }
     state.phase = 'loading';
     const run = state.runId;
     while (state.switching) await new Promise((r) => setTimeout(r, 100));
@@ -343,6 +362,7 @@
       if (!ok) { state.current.idx++; touchState(); }
     }
     if (run !== state.runId) { state.phase = 'idle'; return; }
+    if (!ok && state.current.idx >= state.current.order.length) { state.phase = 'idle'; finishRound(false, true); return; }
     if (!ok) {
       state.phase = 'idle';
       setStatus('Geen fragment gevonden. Controleer je verbinding.');
@@ -354,6 +374,7 @@
     $('playBtn').disabled = false; $('swapBtn').hidden = false;
     $('artist').focus({ preventScroll: true });
     setStatus('Luister…');
+    renderLive();
     startClip();
   }
 
@@ -386,14 +407,21 @@
     state.phase = 'revealed';
     ['artist', 'title', 'year', 'checkBtn', 'skipBtn'].forEach((id) => { $(id).disabled = true; });
     $('swapBtn').hidden = true;
-    $('nextBtn').textContent = 'Volgende'; $('nextBtn').hidden = false;
+    $('nextBtn').textContent = c.idx >= c.order.length ? 'Naar de uitslag' : 'Volgende'; $('nextBtn').hidden = false;
     $('nextBtn').focus({ preventScroll: true });
     renderLive(); renderScore();
     $('result').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
   function mark(id, cls, text) { const el = $(id); el.className = cls; el.textContent = text; }
 
-  function finishRound(silent) {
+  function renderResults() {
+    const list = state.resScope === 'total' ? state.answers : roundAnswers(state.resultId);
+    $('resultsOverview').innerHTML = overviewHtml(list, {});
+    document.querySelectorAll('#resScopeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.rscope === state.resScope));
+    $('resultsLabel').textContent = state.resScope === 'total' ? 'Al je antwoorden bij elkaar' : state.resultNote;
+  }
+
+  function finishRound(silent, auto) {
     const c = state.current;
     if (!c) return;
     audio.pause();
@@ -404,8 +432,9 @@
     touchState();
     if (silent) return;
     if (!n) { renderHome(); show('homeView'); return; }
-    $('resultsLabel').textContent = c.label + ' · ' + new Date().toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' });
-    $('resultsOverview').innerHTML = overviewHtml(roundAnswers(c.id), {});
+    state.resultId = c.id; state.resScope = 'round';
+    state.resultNote = (auto ? 'Alle ' + c.order.length + ' nummers gehad · ' : '') + c.label + ' · ' + new Date().toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' });
+    renderResults();
     show('resultsView');
   }
 
@@ -426,6 +455,14 @@
   $('scopeSeg').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-scope]');
     if (b) { state.scope = b.dataset.scope; renderLive(); }
+  });
+  $('homeScopeSeg').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-hscope]');
+    if (b) { state.homeScope = b.dataset.hscope; store.set('homeScope', state.homeScope); renderHomeProgress(); }
+  });
+  $('resScopeSeg').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-rscope]');
+    if (b) { state.resScope = b.dataset.rscope; renderResults(); }
   });
   $('startBtn').addEventListener('click', startRound);
   $('resumeBtn').addEventListener('click', () => { unlockAudio(); enterQuiz(); });

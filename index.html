@@ -52,7 +52,14 @@
       </div>
 
       <div class="card">
-        <h2>Jouw voortgang</h2>
+        <div class="card-head">
+          <h2>Jouw voortgang</h2>
+          <div class="seg small" id="homeScopeSeg" role="group" aria-label="Weergave">
+            <button type="button" data-hscope="total" class="on">Totaal</button>
+            <button type="button" data-hscope="last">Laatste ronde</button>
+          </div>
+        </div>
+        <div id="homeScopeLabel" class="hint"></div>
         <div id="homeOverview"></div>
       </div>
 
@@ -107,7 +114,7 @@
           <h2>Live overzicht</h2>
           <div class="seg small" id="scopeSeg" role="group" aria-label="Bereik">
             <button type="button" data-scope="round" class="on">Deze ronde</button>
-            <button type="button" data-scope="all">Alles</button>
+            <button type="button" data-scope="all">Totaal</button>
           </div>
         </div>
         <div id="liveOverview"></div>
@@ -118,7 +125,13 @@
     <!-- Uitslag -->
     <section id="resultsView" hidden>
       <div class="card">
-        <h2>Uitslag</h2>
+        <div class="card-head">
+          <h2>Uitslag</h2>
+          <div class="seg small" id="resScopeSeg" role="group" aria-label="Weergave">
+            <button type="button" data-rscope="round" class="on">Deze ronde</button>
+            <button type="button" data-rscope="total">Totaal</button>
+          </div>
+        </div>
         <div id="resultsLabel" class="hint"></div>
         <div id="resultsOverview"></div>
       </div>
