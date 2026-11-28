@@ -1,0 +1,129 @@
+/* Statistiek, filtering en grafiek. Browser: window.Stats, Node: require. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.Stats = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  const OUTCOME_LABEL = { artist: 'Alleen artiest', title: 'Alleen titel', both: 'Beide goed', none: 'Beide fout' };
+  const GENDER_LABEL = { m: 'Man', v: 'Vrouw' };
+
+  function outcome(a, t) { return a && t ? 'both' : a ? 'artist' : t ? 'title' : 'none'; }
+  function decadeOf(y) { return Math.floor(y / 10) * 10; }
+  function pct(x, n) { return n ? Math.round((100 * x) / n) : 0; }
+
+  function summarize(answers) {
+    const s = { n: 0, artist: 0, title: 0, both: 0, none: 0, artistOk: 0, titleOk: 0, yearGiven: 0, yearOk: 0, points: 0 };
+    for (const a of answers) {
+      s.n++;
+      s[outcome(a.a, a.t)]++;
+      if (a.a) s.artistOk++;
+      if (a.t) s.titleOk++;
+      if (a.yo !== null && a.yo !== undefined) { s.yearGiven++; if (a.yo) s.yearOk++; }
+      s.points += a.pt || 0;
+    }
+    s.artistPct = pct(s.artistOk, s.n);
+    s.titlePct = pct(s.titleOk, s.n);
+    return s;
+  }
+
+  /* Keuzes per spelmodus, afgeleid uit de lijst zelf */
+  function options(songs, mode) {
+    const counts = new Map();
+    for (const s of songs) {
+      let key = null;
+      if (mode === 'decade') key = decadeOf(s.y);
+      else if (mode === 'genre') key = s.gn || null;
+      else if (mode === 'gender') key = s.g === 'm' || s.g === 'v' ? s.g : null;
+      if (key !== null) counts.set(key, (counts.get(key) || 0) + 1);
+    }
+    let out = Array.from(counts, ([value, count]) => ({
+      value: value, count: count,
+      label: mode === 'decade' ? value + 's' : mode === 'gender' ? GENDER_LABEL[value] : value
+    }));
+    if (mode === 'decade') out.sort((a, b) => a.value - b.value);
+    else if (mode === 'gender') out.sort((a, b) => (a.value < b.value ? -1 : 1));
+    else out.sort((a, b) => b.count - a.count || String(a.label).localeCompare(b.label));
+    return out;
+  }
+
+  function filterSongs(songs, mode, values) {
+    if (!mode || mode === 'all') return songs.slice();
+    const set = new Set(values);
+    return songs.filter((s) => {
+      if (mode === 'decade') return set.has(decadeOf(s.y));
+      if (mode === 'genre') return set.has(s.gn);
+      if (mode === 'gender') return set.has(s.g);
+      return false;
+    });
+  }
+
+  function roundLabel(mode, values) {
+    if (!mode || mode === 'all') return 'Alle nummers';
+    const name = { decade: 'Decennium', genre: 'Genre', gender: 'Geslacht' }[mode];
+    const lab = values.map((v) => (mode === 'decade' ? v + 's' : mode === 'gender' ? GENDER_LABEL[v] : v));
+    return name + ': ' + lab.join(', ');
+  }
+
+  function yearRange(songs) {
+    if (!songs.length) return [1950, 2025];
+    let lo = Infinity, hi = -Infinity;
+    for (const s of songs) { if (s.y < lo) lo = s.y; if (s.y > hi) hi = s.y; }
+    return [lo, hi];
+  }
+
+  /* Puntenwolk per jaartal: elke dot stapelt boven zijn jaartal, nieuwste bovenop. */
+  function layoutPlot(answers, range, opts) {
+    opts = opts || {};
+    const W = opts.width || 360, padX = 8, axisH = 18, topPad = 6, maxH = opts.maxHeight || 170, minH = 96;
+    const yMin = range[0], yMax = range[1], nYears = yMax - yMin + 1;
+    const colW = (W - 2 * padX) / nYears;
+    const stacks = new Map();
+    for (const a of answers) { const k = a.y; if (!stacks.has(k)) stacks.set(k, []); stacks.get(k).push(a); }
+    let maxStack = 1;
+    for (const arr of stacks.values()) if (arr.length > maxStack) maxStack = arr.length;
+    let d = Math.min(colW * 0.92, 12);
+    const room = maxH - axisH - topPad;
+    if (maxStack * d > room) d = room / maxStack;
+    const H = Math.max(minH, Math.ceil(maxStack * d + axisH + topPad + 4));
+    const dots = [];
+    for (const [year, arr] of stacks) {
+      arr.forEach((a, k) => {
+        dots.push({
+          x: padX + (year - yMin + 0.5) * colW,
+          y: H - axisH - (k + 0.5) * d,
+          r: Math.max(1.1, (d / 2) * 0.88),
+          cls: outcome(a.a, a.t), answer: a
+        });
+      });
+    }
+    const ticks = [];
+    for (let yr = Math.ceil(yMin / 10) * 10; yr <= yMax; yr += 10) ticks.push({ x: padX + (yr - yMin + 0.5) * colW, label: String(yr) });
+    return { width: W, height: H, dots: dots, ticks: ticks, axisY: H - axisH + 2 };
+  }
+
+  function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+  function plotSvg(answers, range, opts) {
+    opts = opts || {};
+    const L = layoutPlot(answers, range, opts);
+    let out = '<svg viewBox="0 0 ' + L.width + ' ' + L.height + '" role="img" aria-label="Antwoorden per jaartal">';
+    out += '<line class="axis" x1="4" x2="' + (L.width - 4) + '" y1="' + L.axisY + '" y2="' + L.axisY + '"/>';
+    for (const t of L.ticks) {
+      out += '<line class="tick" x1="' + t.x.toFixed(1) + '" x2="' + t.x.toFixed(1) + '" y1="' + L.axisY + '" y2="' + (L.axisY + 3) + '"/>' +
+        '<text class="tl" x="' + t.x.toFixed(1) + '" y="' + (L.axisY + 12) + '" text-anchor="middle">' + t.label + '</text>';
+    }
+    const last = L.dots.length ? opts.lastId : null;
+    for (const dt of L.dots) {
+      const label = opts.labelOf ? esc(opts.labelOf(dt.answer)) : '';
+      const isNew = last && dt.answer.id === last;
+      out += '<circle class="dot dot-' + dt.cls + (isNew ? ' new' : '') + '" cx="' + dt.x.toFixed(1) + '" cy="' + dt.y.toFixed(1) + '" r="' + dt.r.toFixed(2) + '">' +
+        (label ? '<title>' + label + '</title>' : '') + '</circle>';
+    }
+    return out + '</svg>';
+  }
+
+  return {
+    OUTCOME_LABEL: OUTCOME_LABEL, outcome: outcome, decadeOf: decadeOf, pct: pct, summarize: summarize,
+    options: options, filterSongs: filterSongs, roundLabel: roundLabel, yearRange: yearRange,
+    layoutPlot: layoutPlot, plotSvg: plotSvg, esc: esc
+  };
+});

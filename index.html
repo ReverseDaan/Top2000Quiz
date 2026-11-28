@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="nl">
+<html lang="nl" data-theme="warm">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#14110f">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#f6e9d7">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Top 2000 Quiz">
   <link rel="manifest" href="manifest.webmanifest">
@@ -13,69 +14,131 @@
   <title>Top 2000 Quiz</title>
 </head>
 <body>
+  <div class="deco" aria-hidden="true"><i></i><i></i><i></i></div>
   <main>
     <header>
       <h1>Top 2000 Quiz</h1>
-      <div class="score" aria-live="polite"><span id="scoreTotal">0</span> pnt · ronde <span id="roundNo">0</span></div>
+      <div class="head-right">
+        <span class="score" aria-live="polite"><span id="scoreTotal">0</span> pnt</span>
+        <button id="authBtn" class="ghost small" type="button">Inloggen</button>
+      </div>
     </header>
 
     <div id="demoBanner" class="banner" hidden></div>
 
-    <section class="player card" aria-label="Fragment">
-      <button id="playBtn" class="play" aria-label="Start fragment" disabled>▶</button>
-      <div class="bar"><div id="barFill"></div></div>
-      <div class="meta"><span id="timeLabel">0:00</span><span id="status">Klaar om te starten</span></div>
-    </section>
-
-    <form id="guessForm" class="card" autocomplete="off">
-      <label>Artiest <input id="artist" type="text" autocapitalize="words" enterkeyhint="next" disabled></label>
-      <label>Titel <input id="title" type="text" autocapitalize="words" enterkeyhint="next" disabled></label>
-      <label>Jaar <small>(optioneel)</small> <input id="year" type="number" inputmode="numeric" min="1900" max="2030" enterkeyhint="done" disabled></label>
-      <div class="row">
-        <button id="checkBtn" class="primary" type="submit" disabled>Controleer</button>
-        <button id="skipBtn" type="button" class="ghost" disabled>Geen idee</button>
-      </div>
-    </form>
-
-    <section id="result" class="card" hidden aria-live="polite">
-      <div class="reveal">
-        <img id="cover" alt="" width="84" height="84" hidden>
-        <div>
-          <div id="revTitle" class="rev-title"></div>
-          <div id="revArtist" class="rev-artist"></div>
-          <div id="revMeta" class="rev-meta"></div>
+    <!-- Start: spelmodus kiezen + voortgang -->
+    <section id="homeView">
+      <div class="card">
+        <h2>Spelmodus</h2>
+        <div class="seg" id="modeSeg" role="group" aria-label="Spelmodus">
+          <button type="button" data-mode="all" class="on">Alles</button>
+          <button type="button" data-mode="decade">Decennium</button>
+          <button type="button" data-mode="genre">Genre</button>
+          <button type="button" data-mode="gender">Geslacht</button>
+        </div>
+        <div id="chips" class="chips" role="group" aria-label="Keuzes"></div>
+        <p id="modeHint" class="hint"></p>
+        <button id="startBtn" class="primary big" type="button">Start ronde</button>
+        <div id="resumeBox" class="resume" hidden>
+          <div class="hint" id="resumeInfo"></div>
+          <div class="row">
+            <button id="resumeBtn" class="primary" type="button">Verder waar je was</button>
+            <button id="endResumeBtn" class="ghost" type="button">Afronden</button>
+          </div>
         </div>
       </div>
-      <ul class="checks">
-        <li id="chkArtist"></li>
-        <li id="chkTitle"></li>
-        <li id="chkYear"></li>
-      </ul>
-      <div id="points" class="points"></div>
+
+      <div class="card">
+        <h2>Jouw voortgang</h2>
+        <div id="homeOverview"></div>
+      </div>
+
+      <details class="card settings">
+        <summary>Instellingen</summary>
+        <label>Fragmentlengte
+          <select id="setLength"><option value="30">30 seconden</option><option value="20">20 seconden</option></select>
+        </label>
+        <label class="check"><input id="setYear" type="checkbox" checked> Jaar telt mee (+1 bonus als het klopt, nooit aftrek)</label>
+        <p class="hint" id="syncInfo">Niet ingelogd: voortgang staat alleen op dit apparaat.</p>
+        <button id="resetBtn" type="button" class="ghost">Alle voortgang op dit apparaat wissen</button>
+      </details>
     </section>
 
-    <button id="nextBtn" class="primary big">Start</button>
+    <!-- Quiz -->
+    <section id="quizView" hidden>
+      <div class="roundbar"><span id="roundLabel" class="chip"></span><span id="roundCount" class="hint"></span></div>
 
-    <details class="card settings">
-      <summary>Instellingen</summary>
-      <label>Fragmentlengte
-        <select id="setLength"><option value="30">30 seconden</option><option value="20">20 seconden</option></select>
-      </label>
-      <label>Bereik
-        <select id="setRange">
-          <option value="0">Alle nummers</option>
-          <option value="100">Positie 1–100</option>
-          <option value="500">Positie 1–500</option>
-          <option value="1000">Positie 1–1000</option>
-        </select>
-      </label>
-      <label class="check"><input id="setYear" type="checkbox" checked> Jaar telt mee (+1 bonus als het klopt, nooit aftrek)</label>
-      <button id="resetBtn" type="button" class="ghost">Score en volgorde resetten</button>
-    </details>
+      <section class="player card" aria-label="Fragment">
+        <button id="playBtn" class="play" aria-label="Speel fragment af" disabled>▶</button>
+        <div class="bar"><div id="barFill"></div></div>
+        <div class="meta"><span id="timeLabel">0:00</span><span id="status">Klaar om te starten</span></div>
+      </section>
+      <button id="swapBtn" class="linkbtn" type="button" hidden>Fragment werkt niet? Ander nummer</button>
+
+      <form id="guessForm" class="card" autocomplete="off">
+        <label>Artiest <input id="artist" type="text" autocapitalize="words" enterkeyhint="next" disabled></label>
+        <label>Titel <input id="title" type="text" autocapitalize="words" enterkeyhint="next" disabled></label>
+        <label>Jaar <small>(optioneel)</small> <input id="year" type="number" inputmode="numeric" min="1900" max="2030" enterkeyhint="done" disabled></label>
+        <div class="row">
+          <button id="checkBtn" class="primary" type="submit" disabled>Controleer</button>
+          <button id="skipBtn" type="button" class="ghost" disabled>Geen idee</button>
+        </div>
+      </form>
+
+      <section id="result" class="card" hidden aria-live="polite">
+        <div class="reveal">
+          <img id="cover" alt="" width="84" height="84" hidden>
+          <div>
+            <div id="revTitle" class="rev-title"></div>
+            <div id="revArtist" class="rev-artist"></div>
+            <div id="revMeta" class="rev-meta"></div>
+          </div>
+        </div>
+        <ul class="checks"><li id="chkArtist"></li><li id="chkTitle"></li><li id="chkYear"></li></ul>
+        <div id="points" class="points"></div>
+      </section>
+      <button id="nextBtn" class="primary big" type="button" hidden>Volgende</button>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>Live overzicht</h2>
+          <div class="seg small" id="scopeSeg" role="group" aria-label="Bereik">
+            <button type="button" data-scope="round" class="on">Deze ronde</button>
+            <button type="button" data-scope="all">Alles</button>
+          </div>
+        </div>
+        <div id="liveOverview"></div>
+      </section>
+      <button id="finishBtn" class="ghost big" type="button">Ronde afronden en uitslag bekijken</button>
+    </section>
+
+    <!-- Uitslag -->
+    <section id="resultsView" hidden>
+      <div class="card">
+        <h2>Uitslag</h2>
+        <div id="resultsLabel" class="hint"></div>
+        <div id="resultsOverview"></div>
+      </div>
+      <button id="newRoundBtn" class="primary big" type="button">Nieuwe ronde</button>
+    </section>
   </main>
 
+  <!-- Thema-knop rechtsonder -->
+  <div class="theme-fab">
+    <div id="themeMenu" class="theme-menu" hidden role="menu">
+      <button type="button" role="menuitemradio" data-theme="bauhaus"><i class="sw sw-bauhaus"></i>Bauhaus</button>
+      <button type="button" role="menuitemradio" data-theme="warm"><i class="sw sw-warm"></i>Warm</button>
+      <button type="button" role="menuitemradio" data-theme="fresh"><i class="sw sw-fresh"></i>Fris</button>
+    </div>
+    <button id="themeBtn" class="fab" type="button" aria-label="Kies een stijl" aria-haspopup="true" aria-expanded="false">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="8" cy="9" r="4.5" fill="currentColor"/><rect x="11" y="4" width="9" height="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 21 L12 12 L20 21 Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+    </button>
+  </div>
+
   <audio id="audio" preload="auto" playsinline></audio>
+  <script src="firebase-config.js"></script>
   <script src="matching.js"></script>
+  <script src="stats.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

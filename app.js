@@ -1,27 +1,62 @@
 (function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
-  const M = window.Matching;
+  const M = window.Matching, S = window.Stats;
+  const SILENT = 'data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YZABAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA';
 
-  /* ---------- opslag (veilig) ---------- */
+  /* ---------- opslag ---------- */
   const store = {
-    get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
-    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* negeren */ } },
-    del(k) { try { localStorage.removeItem(k); } catch (e) { /* negeren */ } }
+    get(k, d) { try { const v = localStorage.getItem('t2k2.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem('t2k2.' + k, JSON.stringify(v)); } catch (e) { /* negeren */ } }
   };
 
   const state = {
-    songs: [], meta: {},
-    settings: Object.assign({ length: 30, range: 0, year: true }, store.get('t2k.settings', {})),
-    score: store.get('t2k.score', 0), rounds: store.get('t2k.rounds', 0),
-    deck: [], deckIdx: 0,
-    song: null, phase: 'idle', // idle | loading | guessing | revealed
-    clipStart: 0, clipLen: 30
+    songs: [], byP: new Map(), meta: {},
+    settings: Object.assign({ length: 30, year: true }, store.get('settings', {})),
+    answers: store.get('answers', []), rounds: store.get('rounds', []), current: store.get('current', null),
+    stateUpdated: store.get('stateUpdated', 0),
+    mode: 'all', values: [], scope: 'round',
+    phase: 'idle', song: null, cover: null, sources: [], switching: false,
+    clipStart: 0, clipLen: 30, unlocked: false, lastId: null,
+    user: null, sync: null
   };
-
   const audio = $('audio');
 
-  /* ---------- Deezer / iTunes (JSONP: geen CORS-problemen) ---------- */
+  /* ---------- thema ---------- */
+  function applyTheme(t) {
+    document.documentElement.dataset.theme = t;
+    store.set('theme', t);
+    const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+    const meta = document.querySelector('meta[name=theme-color]');
+    if (meta && bg) meta.setAttribute('content', bg);
+    document.querySelectorAll('#themeMenu button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.theme === t)));
+  }
+  function setMenu(open) { $('themeMenu').hidden = !open; $('themeBtn').setAttribute('aria-expanded', String(open)); }
+  $('themeBtn').addEventListener('click', (e) => { e.stopPropagation(); setMenu($('themeMenu').hidden); });
+  $('themeMenu').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-theme]');
+    if (b) { applyTheme(b.dataset.theme); setMenu(false); }
+  });
+  document.addEventListener('click', (e) => { if (!e.target.closest('.theme-fab')) setMenu(false); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setMenu(false); });
+  applyTheme(store.get('theme', 'warm'));
+
+  /* ---------- bewaren + sync ---------- */
+  let pushTimer = null;
+  function persistAnswers() { store.set('answers', state.answers); }
+  function touchState() {
+    state.stateUpdated = Date.now();
+    store.set('settings', state.settings); store.set('rounds', state.rounds);
+    store.set('current', state.current); store.set('stateUpdated', state.stateUpdated);
+    if (state.sync && state.user) {
+      clearTimeout(pushTimer);
+      pushTimer = setTimeout(() => {
+        state.sync.pushState({ settings: state.settings, rounds: state.rounds, current: state.current, stateUpdated: state.stateUpdated }).catch(() => {});
+      }, 1500);
+    }
+  }
+
+  /* ---------- Deezer / iTunes via JSONP (geen CORS-gedoe) ---------- */
   function jsonp(url, timeout) {
     return new Promise((resolve, reject) => {
       const cb = 'cb' + Math.random().toString(36).slice(2);
@@ -34,29 +69,27 @@
       document.head.appendChild(s);
     });
   }
-
   const BAD_WORDS = /karaoke|tribute|instrumental|cover|made famous|originally performed|8-bit|lullaby/i;
-
-  function rank(song, title, artist, penaltyText) {
+  function rank(song, title, artist, extra) {
     const tt = M.similarity(M.norm(song.t), M.norm(title));
-    const aa = Math.max.apply(null, [M.similarity(M.norm(song.a), M.norm(artist))]
-      .concat(M.matchArtist(artist, song.a) ? [1] : []));
-    let s = tt + aa;
-    if (BAD_WORDS.test(penaltyText) && !BAD_WORDS.test(song.t)) s -= 0.6;
-    return { score: s, tt: tt, aa: aa };
+    const aa = M.matchArtist(artist, song.a) ? 1 : M.similarity(M.norm(song.a), M.norm(artist));
+    let score = tt + aa;
+    if (BAD_WORDS.test(extra) && !BAD_WORDS.test(song.t)) score -= 0.6;
+    return { score: score, tt: tt, aa: aa };
   }
+  const cleanTitle = (t) => t.replace(/\(.*?\)|\[.*?\]/g, '').replace(/\s-\s.*$/, '').trim();
 
-  async function findDeezer(song) {
-    const clean = song.t.replace(/\(.*?\)|\[.*?\]/g, '').replace(/\s-\s.*$/, '').trim();
-    const queries = [
-      'artist:"' + song.a + '" track:"' + clean + '"',
-      song.a + ' ' + clean
-    ];
+  async function deezerById(song) {
+    const r = await jsonp('https://api.deezer.com/track/' + song.d);
+    if (!r || r.error || !r.preview) return null;
+    return { url: r.preview, cover: r.album && (r.album.cover_medium || r.album.cover) };
+  }
+  async function deezerSearch(song) {
+    const queries = ['artist:"' + song.a + '" track:"' + cleanTitle(song.t) + '"', song.a + ' ' + cleanTitle(song.t)];
     let best = null;
     for (const q of queries) {
       let res;
-      try { res = await jsonp('https://api.deezer.com/search?limit=15&q=' + encodeURIComponent(q)); }
-      catch (e) { continue; }
+      try { res = await jsonp('https://api.deezer.com/search?limit=15&q=' + encodeURIComponent(q)); } catch (e) { continue; }
       for (const r of (res && res.data) || []) {
         if (!r.preview) continue;
         const sc = rank(song, r.title_short || r.title, r.artist && r.artist.name, r.title + ' ' + (r.album ? r.album.title : ''));
@@ -67,12 +100,8 @@
     }
     return best && { url: best.url, cover: best.cover };
   }
-
-  async function findItunes(song) {
-    const clean = song.t.replace(/\(.*?\)|\[.*?\]/g, '').replace(/\s-\s.*$/, '').trim();
-    let res;
-    try { res = await jsonp('https://itunes.apple.com/search?media=music&entity=song&limit=15&term=' + encodeURIComponent(song.a + ' ' + clean)); }
-    catch (e) { return null; }
+  async function itunesSearch(song) {
+    const res = await jsonp('https://itunes.apple.com/search?media=music&entity=song&limit=15&term=' + encodeURIComponent(song.a + ' ' + cleanTitle(song.t)));
     let best = null;
     for (const r of (res && res.results) || []) {
       if (!r.previewUrl) continue;
@@ -83,189 +112,398 @@
     return best && { url: best.url, cover: best.cover };
   }
 
-  async function findPreview(song) {
-    return (await findDeezer(song)) || (await findItunes(song));
-  }
-
-  /* ---------- deck ---------- */
-  function filtered() {
-    const r = Number(state.settings.range);
-    return state.songs.filter((s) => !r || s.p <= r);
-  }
-
-  function buildDeck(force) {
-    const key = 't2k.deck.' + state.settings.range + '.' + state.songs.length;
-    const saved = force ? null : store.get(key, null);
-    if (saved && saved.order && saved.idx < saved.order.length) {
-      state.deck = saved.order; state.deckIdx = saved.idx;
-    } else {
-      const order = filtered().map((s) => s.p);
-      for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
-      state.deck = order; state.deckIdx = 0;
-    }
-    state.deckKey = key;
-  }
-
-  function takeNext() {
-    if (state.deckIdx >= state.deck.length) buildDeck(true);
-    const p = state.deck[state.deckIdx++];
-    store.set(state.deckKey, { order: state.deck, idx: state.deckIdx });
-    return state.songs.find((s) => s.p === p);
-  }
-
-  /* ---------- UI ---------- */
+  /* ---------- afspelen ---------- */
   function fmt(t) { t = Math.max(0, Math.floor(t)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); }
   function setStatus(t) { $('status').textContent = t; }
-
-  function renderScore() {
-    $('scoreTotal').textContent = state.score;
-    $('roundNo').textContent = state.rounds;
-  }
-
-  function setInputs(enabled) {
-    ['artist', 'title', 'year', 'checkBtn', 'skipBtn'].forEach((id) => { $(id).disabled = !enabled; });
-  }
-
   function setPlayIcon() { $('playBtn').textContent = audio.paused ? '▶' : '❚❚'; }
 
-  async function nextRound() {
-    if (state.phase === 'loading') return;
-    state.phase = 'loading';
-    $('result').hidden = true;
-    $('nextBtn').disabled = true;
-    $('nextBtn').textContent = 'Laden…';
-    $('playBtn').disabled = true;
-    setInputs(false);
-    audio.pause();
-    ['artist', 'title', 'year'].forEach((id) => { $(id).value = ''; });
-    setStatus('Fragment zoeken…');
+  // iOS/Safari: audio mag pas "vrij" afspelen nadat een tik het element heeft gestart.
+  function unlockAudio() {
+    if (state.unlocked) return;
+    state.unlocked = true;
+    audio.src = SILENT;
+    const p = audio.play();
+    if (p && p.catch) p.catch(() => {});
+  }
 
-    let song = null, preview = null;
-    for (let tries = 0; tries < 8 && !preview; tries++) {
-      song = takeNext();
-      preview = await findPreview(song);
-    }
-    if (!preview) {
-      state.phase = 'idle';
-      setStatus('Geen fragment gevonden. Controleer je verbinding.');
-      $('nextBtn').disabled = false;
-      $('nextBtn').textContent = 'Opnieuw proberen';
-      return;
-    }
-
-    state.song = song; state.cover = preview.cover;
+  function setAudio(url) {
+    audio.src = url.replace(/^http:\/\//i, 'https://');
+    audio.load();
     state.clipLen = Number(state.settings.length) || 30;
     state.clipStart = state.clipLen < 30 ? Math.random() * (30 - state.clipLen) : 0;
-    audio.src = preview.url;
-    audio.load();
-    state.phase = 'guessing';
-    setInputs(true);
-    $('playBtn').disabled = false;
-    $('nextBtn').hidden = true;
-    $('artist').focus({ preventScroll: true });
-    setStatus('Luister…');
-    startClip();
+    $('barFill').style.width = '0';
+    $('timeLabel').textContent = '0:00';
+  }
+
+  async function tryNextSource() {
+    if (state.switching) return false;
+    state.switching = true;
+    try {
+      while (state.sources.length) {
+        const f = state.sources.shift();
+        let r = null;
+        try { r = await f(); } catch (e) { r = null; }
+        if (r && r.url) { state.cover = state.cover || r.cover; setAudio(r.url); return true; }
+      }
+      return false;
+    } finally { state.switching = false; }
   }
 
   function startClip() {
     const go = () => {
       try { audio.currentTime = state.clipStart; } catch (e) { /* later opnieuw */ }
-      audio.play().then(setPlayIcon).catch(() => { setStatus('Tik op ▶ om te luisteren'); setPlayIcon(); });
+      const p = audio.play();
+      if (p && p.then) p.then(setPlayIcon).catch(() => { setStatus('Tik op ▶ om te luisteren'); setPlayIcon(); });
     };
     if (audio.readyState >= 1) go(); else audio.addEventListener('loadedmetadata', go, { once: true });
   }
 
   function togglePlay() {
+    if (state.phase !== 'guessing' && state.phase !== 'revealed') return;
     if (audio.paused) {
-      if (audio.currentTime >= state.clipStart + state.clipLen - 0.2) audio.currentTime = state.clipStart;
-      audio.play().catch(() => {});
+      if (audio.currentTime >= state.clipStart + state.clipLen - 0.3 || audio.ended) audio.currentTime = state.clipStart;
+      const p = audio.play();
+      if (p && p.catch) p.catch(() => { setStatus('Afspelen lukt niet: probeer ‘Ander nummer’'); });
     } else audio.pause();
   }
 
-  audio.addEventListener('play', setPlayIcon);
+  audio.addEventListener('play', () => { setPlayIcon(); if (state.phase === 'guessing') setStatus('Luister…'); });
   audio.addEventListener('pause', setPlayIcon);
+  audio.addEventListener('ended', () => { setPlayIcon(); if (state.phase === 'guessing') setStatus('Einde fragment · tik ▶ voor herhalen'); });
   audio.addEventListener('timeupdate', () => {
+    if (state.phase !== 'guessing' && state.phase !== 'revealed') return;
     const el = audio.currentTime - state.clipStart;
-    if (el >= state.clipLen) { audio.pause(); audio.currentTime = state.clipStart; $('barFill').style.width = '100%'; $('timeLabel').textContent = fmt(state.clipLen); setStatus('Einde fragment · tik ▶ voor herhalen'); return; }
+    if (el >= state.clipLen) {
+      audio.pause(); audio.currentTime = state.clipStart;
+      $('barFill').style.width = '100%'; $('timeLabel').textContent = fmt(state.clipLen);
+      setStatus('Einde fragment · tik ▶ voor herhalen'); return;
+    }
     $('barFill').style.width = Math.max(0, Math.min(100, (el / state.clipLen) * 100)) + '%';
     $('timeLabel').textContent = fmt(Math.max(0, el));
   });
-  audio.addEventListener('error', () => { if (state.phase === 'guessing') setStatus('Afspelen mislukt, probeer ‘Geen idee’ en volgende'); });
+  audio.addEventListener('error', async () => {
+    if (state.phase !== 'guessing' || audio.src.startsWith('data:')) return;
+    setStatus('Bron werkt niet, andere proberen…');
+    if (await tryNextSource()) { startClip(); return; }
+    setStatus('Geen werkend fragment: kies ‘Ander nummer’');
+  });
+
+  /* ---------- weergave: overzicht ---------- */
+  const titleOf = (p) => { const s = state.byP.get(p); return s ? s.t : '#' + p; };
+  const artistOf = (p) => { const s = state.byP.get(p); return s ? s.a : ''; };
+
+  function overviewHtml(answers, opts) {
+    opts = opts || {};
+    const sum = S.summarize(answers);
+    const tiles = ['artist', 'title', 'both', 'none'].map((k) =>
+      '<div class="tile t-' + k + '"><b>' + sum[k] + '</b><span>' + S.OUTCOME_LABEL[k] + '</span></div>').join('');
+    let html = '<div class="tiles">' + tiles + '</div>' +
+      '<div class="sumline"><span><b>' + sum.n + '</b> antwoorden</span><span>Artiest <b>' + sum.artistPct + '%</b></span>' +
+      '<span>Titel <b>' + sum.titlePct + '%</b></span>' +
+      (sum.yearGiven ? '<span>Jaar <b>' + sum.yearOk + '/' + sum.yearGiven + '</b></span>' : '') +
+      '<span><b>' + sum.points + '</b> punten</span></div>';
+    if (!answers.length) return html + '<div class="empty">Nog geen antwoorden. Elk antwoord verschijnt hier als stip op het jaar van het nummer.</div>';
+    html += '<div class="plot">' + S.plotSvg(answers, S.yearRange(state.songs), {
+      lastId: opts.lastId, labelOf: (a) => titleOf(a.p) + ' – ' + artistOf(a.p) + ' (' + a.y + ')'
+    }) + '</div>';
+    const rows = answers.slice(-100).reverse().map((a) => {
+      const cls = S.outcome(a.a, a.t);
+      const mine = (a.ag || '–') + ' / ' + (a.tg || '–') + (a.yg ? ' / ' + a.yg : '');
+      return '<li><i class="i-' + cls + '"></i><span>' + S.esc(titleOf(a.p)) + ' — ' + S.esc(artistOf(a.p)) + '</span><span class="y">' + a.y + '</span>' +
+        '<span class="g">jouw antwoord: ' + S.esc(mine) + '</span></li>';
+    }).join('');
+    html += '<ul class="alist">' + rows + '</ul>';
+    if (answers.length > 100) html += '<div class="hint">Laatste 100 van ' + answers.length + ' antwoorden getoond.</div>';
+    return html;
+  }
+
+  function roundAnswers(id) { return state.answers.filter((a) => a.r === id); }
+  function renderScore() { $('scoreTotal').textContent = state.answers.reduce((n, a) => n + (a.pt || 0), 0); }
+  function renderLive() {
+    const c = state.current;
+    const list = state.scope === 'all' ? state.answers : (c ? roundAnswers(c.id) : []);
+    $('liveOverview').innerHTML = overviewHtml(list, { lastId: state.lastId });
+    document.querySelectorAll('#scopeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.scope === state.scope));
+    if (c) $('roundCount').textContent = roundAnswers(c.id).length + ' beantwoord · ' + c.order.length + ' nummers in selectie';
+  }
+
+  /* ---------- weergave: start ---------- */
+  function selection() { return S.filterSongs(state.songs, state.mode, state.values); }
+
+  function renderHome() {
+    document.querySelectorAll('#modeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.mode === state.mode));
+    const chips = $('chips');
+    chips.innerHTML = '';
+    let hint = '';
+    if (state.mode === 'all') hint = 'Alle ' + state.songs.length + ' nummers.';
+    else {
+      const opts = S.options(state.songs, state.mode);
+      if (!opts.length) hint = 'Voor deze modus staan nog geen gegevens in de lijst (zie README: lijst verrijken).';
+      else {
+        opts.forEach((o) => {
+          const b = document.createElement('button');
+          b.type = 'button'; b.dataset.value = String(o.value);
+          b.className = state.values.includes(o.value) ? 'on' : '';
+          b.innerHTML = S.esc(o.label) + '<small>' + o.count + '</small>';
+          b.addEventListener('click', () => {
+            const i = state.values.indexOf(o.value);
+            if (i >= 0) state.values.splice(i, 1); else state.values.push(o.value);
+            renderHome();
+          });
+          chips.appendChild(b);
+        });
+        hint = state.values.length ? selection().length + ' nummers in je selectie.' : 'Kies een of meer opties.';
+      }
+    }
+    $('modeHint').textContent = hint;
+    $('startBtn').disabled = selection().length === 0 || (state.mode !== 'all' && !state.values.length);
+
+    const c = state.current;
+    $('resumeBox').hidden = !c;
+    if (c) $('resumeInfo').textContent = 'Ronde bezig: ' + c.label + ' · ' + roundAnswers(c.id).length + ' antwoorden';
+
+    $('homeOverview').innerHTML = overviewHtml(state.answers, {});
+    renderScore();
+  }
+
+  function show(view) {
+    ['homeView', 'quizView', 'resultsView'].forEach((v) => { $(v).hidden = v !== view; });
+    window.scrollTo(0, 0);
+  }
+
+  /* ---------- rondes ---------- */
+  function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+  function startRound() {
+    const list = selection();
+    if (!list.length) return;
+    if (state.current && !confirm('Je huidige ronde wordt afgerond. Doorgaan?')) return;
+    if (state.current) finishRound(true);
+    unlockAudio();
+    state.current = {
+      id: 'r' + Date.now().toString(36), mode: state.mode, values: state.values.slice(),
+      label: S.roundLabel(state.mode, state.values), start: Date.now(),
+      order: shuffle(list.map((s) => s.p)), idx: 0
+    };
+    touchState();
+    enterQuiz();
+  }
+
+  function enterQuiz() {
+    show('quizView');
+    $('roundLabel').textContent = state.current.label;
+    state.scope = 'round'; state.lastId = null;
+    $('result').hidden = true; $('nextBtn').hidden = true;
+    renderLive();
+    nextRound();
+  }
+
+  function peekSong() {
+    const c = state.current;
+    if (!c) return null;
+    if (c.idx >= c.order.length) { shuffle(c.order); c.idx = 0; }
+    return state.byP.get(c.order[c.idx]);
+  }
+
+  async function nextRound() {
+    if (state.phase === 'loading' || !state.current) return;
+    state.phase = 'loading';
+    $('result').hidden = true; $('nextBtn').hidden = true; $('swapBtn').hidden = true;
+    $('playBtn').disabled = true;
+    ['artist', 'title', 'year', 'checkBtn', 'skipBtn'].forEach((id) => { $(id).disabled = true; });
+    audio.pause();
+    ['artist', 'title', 'year'].forEach((id) => { $(id).value = ''; });
+    setStatus('Fragment zoeken…');
+
+    let ok = false;
+    for (let tries = 0; tries < 8 && !ok; tries++) {
+      const song = peekSong();
+      if (!song) break;
+      state.song = song; state.cover = null;
+      state.sources = [];
+      if (song.d) state.sources.push(() => deezerById(song));
+      state.sources.push(() => deezerSearch(song), () => itunesSearch(song));
+      ok = await tryNextSource();
+      if (!ok) { state.current.idx++; touchState(); }
+    }
+    if (!ok) {
+      state.phase = 'idle';
+      setStatus('Geen fragment gevonden. Controleer je verbinding.');
+      $('nextBtn').textContent = 'Opnieuw proberen'; $('nextBtn').hidden = false;
+      return;
+    }
+    state.phase = 'guessing';
+    ['artist', 'title', 'year', 'checkBtn', 'skipBtn'].forEach((id) => { $(id).disabled = false; });
+    $('playBtn').disabled = false; $('swapBtn').hidden = false;
+    $('artist').focus({ preventScroll: true });
+    setStatus('Luister…');
+    startClip();
+  }
 
   function reveal(guess) {
-    const s = state.song;
+    const s = state.song, c = state.current;
     const okA = guess ? M.matchArtist(guess.artist, s.a) : false;
     const okT = guess ? M.matchTitle(guess.title, s.t) : false;
-    const yearGiven = guess && String(guess.year).trim() !== '';
+    const yearGiven = !!guess && String(guess.year).trim() !== '';
     const okY = yearGiven ? M.matchYear(guess.year, s.y) : false;
     const pts = (okA ? 1 : 0) + (okT ? 1 : 0) + (state.settings.year && okY ? 1 : 0);
+    const ts = Date.now();
+    const ans = {
+      id: ts + '-' + s.p, p: s.p, y: s.y, a: okA ? 1 : 0, t: okT ? 1 : 0,
+      yg: yearGiven ? Number(guess.year) : null, yo: yearGiven ? (okY ? 1 : 0) : null,
+      ag: guess ? guess.artist.trim() : '', tg: guess ? guess.title.trim() : '', pt: pts, ts: ts, r: c.id
+    };
+    state.answers.push(ans); state.lastId = ans.id; c.idx++;
+    persistAnswers(); touchState();
+    if (state.sync && state.user) state.sync.pushAnswer(ans).catch(() => {});
 
-    state.score += pts; state.rounds += 1;
-    store.set('t2k.score', state.score); store.set('t2k.rounds', state.rounds);
-    renderScore();
-
-    $('revTitle').textContent = s.t;
-    $('revArtist').textContent = s.a;
+    $('revTitle').textContent = s.t; $('revArtist').textContent = s.a;
     $('revMeta').textContent = s.y + ' · positie ' + s.p + ' in de Top 2000 ' + (state.meta.edition || '');
     const img = $('cover');
     if (state.cover) { img.src = state.cover; img.hidden = false; } else img.hidden = true;
-
-    mark('chkArtist', guess ? (okA ? 'ok' : 'bad') : 'bad', 'Artiest' + (guess && guess.artist ? ': ' + guess.artist : ''));
-    mark('chkTitle', guess ? (okT ? 'ok' : 'bad') : 'bad', 'Titel' + (guess && guess.title ? ': ' + guess.title : ''));
-    mark('chkYear', yearGiven ? (okY ? 'ok' : 'bad') : 'na',
-      'Jaar' + (yearGiven ? ': ' + guess.year : ' (niet ingevuld)') + (state.settings.year ? '' : ' (telt niet mee)'));
+    mark('chkArtist', okA ? 'ok' : 'bad', 'Artiest' + (ans.ag ? ': ' + ans.ag : ''));
+    mark('chkTitle', okT ? 'ok' : 'bad', 'Titel' + (ans.tg ? ': ' + ans.tg : ''));
+    mark('chkYear', yearGiven ? (okY ? 'ok' : 'bad') : 'na', 'Jaar' + (yearGiven ? ': ' + guess.year : ' (niet ingevuld)') + (state.settings.year ? '' : ' (telt niet mee)'));
     $('points').textContent = '+' + pts + ' ' + (pts === 1 ? 'punt' : 'punten');
-
     $('result').hidden = false;
     state.phase = 'revealed';
-    setInputs(false);
-    $('nextBtn').hidden = false; $('nextBtn').disabled = false; $('nextBtn').textContent = 'Volgende';
+    ['artist', 'title', 'year', 'checkBtn', 'skipBtn'].forEach((id) => { $(id).disabled = true; });
+    $('swapBtn').hidden = true;
+    $('nextBtn').textContent = 'Volgende'; $('nextBtn').hidden = false;
     $('nextBtn').focus({ preventScroll: true });
+    renderLive(); renderScore();
     $('result').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
-
   function mark(id, cls, text) { const el = $(id); el.className = cls; el.textContent = text; }
 
+  function finishRound(silent) {
+    const c = state.current;
+    if (!c) return;
+    audio.pause();
+    state.phase = 'idle';
+    const n = roundAnswers(c.id).length;
+    state.current = null;
+    if (n) state.rounds.push({ id: c.id, mode: c.mode, values: c.values, label: c.label, start: c.start, end: Date.now() });
+    touchState();
+    if (silent) return;
+    if (!n) { renderHome(); show('homeView'); return; }
+    $('resultsLabel').textContent = c.label + ' · ' + new Date().toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' });
+    $('resultsOverview').innerHTML = overviewHtml(roundAnswers(c.id), {});
+    show('resultsView');
+  }
+
   /* ---------- events ---------- */
+  $('modeSeg').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-mode]');
+    if (!b || b.dataset.mode === state.mode) return;
+    state.mode = b.dataset.mode; state.values = []; renderHome();
+  });
+  $('scopeSeg').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-scope]');
+    if (b) { state.scope = b.dataset.scope; renderLive(); }
+  });
+  $('startBtn').addEventListener('click', startRound);
+  $('resumeBtn').addEventListener('click', () => { unlockAudio(); enterQuiz(); });
+  $('endResumeBtn').addEventListener('click', () => finishRound(false));
+  $('finishBtn').addEventListener('click', () => finishRound(false));
+  $('newRoundBtn').addEventListener('click', () => { renderHome(); show('homeView'); });
+  $('nextBtn').addEventListener('click', () => { unlockAudio(); nextRound(); });
+  $('swapBtn').addEventListener('click', () => {
+    if (state.phase !== 'guessing' || !state.current) return;
+    unlockAudio(); state.current.idx++; touchState(); state.phase = 'idle'; nextRound();
+  });
+  $('playBtn').addEventListener('click', togglePlay);
   $('guessForm').addEventListener('submit', (e) => {
     e.preventDefault();
-    if (state.phase !== 'guessing') return;
-    reveal({ artist: $('artist').value, title: $('title').value, year: $('year').value });
+    if (state.phase === 'guessing') reveal({ artist: $('artist').value, title: $('title').value, year: $('year').value });
   });
   $('skipBtn').addEventListener('click', () => { if (state.phase === 'guessing') reveal(null); });
-  $('nextBtn').addEventListener('click', nextRound);
-  $('playBtn').addEventListener('click', togglePlay);
 
   $('setLength').value = String(state.settings.length);
-  $('setRange').value = String(state.settings.range);
   $('setYear').checked = !!state.settings.year;
-  function saveSettings() { store.set('t2k.settings', state.settings); }
-  $('setLength').addEventListener('change', (e) => { state.settings.length = Number(e.target.value); saveSettings(); });
-  $('setRange').addEventListener('change', (e) => { state.settings.range = Number(e.target.value); saveSettings(); buildDeck(false); });
-  $('setYear').addEventListener('change', (e) => { state.settings.year = e.target.checked; saveSettings(); });
+  $('setLength').addEventListener('change', (e) => { state.settings.length = Number(e.target.value); touchState(); });
+  $('setYear').addEventListener('change', (e) => { state.settings.year = e.target.checked; touchState(); });
   $('resetBtn').addEventListener('click', () => {
-    if (!confirm('Score en volgorde resetten?')) return;
-    state.score = 0; state.rounds = 0;
-    store.set('t2k.score', 0); store.set('t2k.rounds', 0);
-    store.del(state.deckKey); buildDeck(true); renderScore();
+    if (!confirm('Alle voortgang op dit apparaat wissen?' + (state.user ? ' Opgeslagen voortgang in je account komt bij het volgende inloggen terug.' : ''))) return;
+    state.answers = []; state.rounds = []; state.current = null; state.lastId = null;
+    persistAnswers(); touchState(); renderHome();
+  });
+
+  /* ---------- inloggen (optioneel, Firebase) ---------- */
+  function renderAuth() {
+    const cfg = window.T2K_FIREBASE;
+    $('authBtn').textContent = state.user ? 'Uitloggen' : 'Inloggen';
+    $('authBtn').title = state.user ? (state.user.displayName || state.user.email || '') : '';
+    if (!cfg) $('syncInfo').textContent = 'Inloggen is nog niet ingesteld (zie README). Voortgang staat alleen op dit apparaat.';
+    else if (!state.user) $('syncInfo').textContent = 'Niet ingelogd: voortgang staat alleen op dit apparaat.';
+  }
+
+  function mergeRemote(remote) {
+    const have = new Set(state.answers.map((a) => a.id));
+    const extra = (remote.answers || []).filter((a) => !have.has(a.id));
+    if (extra.length) { state.answers = state.answers.concat(extra).sort((a, b) => a.ts - b.ts); persistAnswers(); }
+    const rs = remote.state;
+    if (rs) {
+      const byId = new Map(state.rounds.map((r) => [r.id, r]));
+      for (const r of rs.rounds || []) if (!byId.has(r.id) || (r.end && !byId.get(r.id).end)) byId.set(r.id, r);
+      state.rounds = Array.from(byId.values()).sort((a, b) => a.start - b.start);
+      if ((rs.stateUpdated || 0) > state.stateUpdated) {
+        state.current = rs.current || null;
+        Object.assign(state.settings, rs.settings || {});
+        $('setLength').value = String(state.settings.length); $('setYear').checked = !!state.settings.year;
+      }
+      if (state.current && state.rounds.some((r) => r.id === state.current.id)) state.current = null;
+    }
+    touchState();
+  }
+
+  async function onUser(u) {
+    state.user = u; renderAuth();
+    if (!u) return;
+    $('syncInfo').textContent = 'Synchroniseren…';
+    try {
+      const remote = await state.sync.reconcile(state.answers);
+      mergeRemote(remote);
+      if (state.phase === 'idle' && !$('homeView').hidden) renderHome();
+      $('syncInfo').textContent = 'Gesynchroniseerd als ' + (u.displayName || u.email || 'gebruiker') + '.';
+    } catch (e) { $('syncInfo').textContent = 'Synchroniseren mislukt: ' + (e && e.message ? e.message : e); }
+  }
+
+  async function startSync() {
+    renderAuth();
+    if (!window.T2K_FIREBASE) return;
+    try {
+      const mod = await import('./sync.js');
+      state.sync = await mod.init(window.T2K_FIREBASE, { onUser: onUser });
+    } catch (e) { $('syncInfo').textContent = 'Inloggen niet beschikbaar (offline?).'; }
+  }
+
+  $('authBtn').addEventListener('click', async () => {
+    if (!window.T2K_FIREBASE) { alert('Inloggen is nog niet ingesteld. Zie de README voor de Firebase-stappen.'); return; }
+    if (!state.sync) { alert('Inloggen is nu niet beschikbaar. Ben je online?'); return; }
+    try {
+      if (state.user) { if (confirm('Uitloggen?')) await state.sync.signOut(); }
+      else await state.sync.signIn();
+    } catch (e) { alert('Inloggen mislukt: ' + (e && e.message ? e.message : e)); }
   });
 
   /* ---------- start ---------- */
   async function init() {
-    renderScore();
     try {
       const res = await fetch('data/top2000.json', { cache: 'no-cache' });
       const data = await res.json();
       state.songs = data.songs; state.meta = data.meta || {};
-    } catch (e) {
-      setStatus('Lijst laden mislukt'); return;
-    }
+      state.byP = new Map(state.songs.map((s) => [s.p, s]));
+    } catch (e) { $('modeHint').textContent = 'Lijst laden mislukt.'; return; }
     if (state.meta.demo) {
       const b = $('demoBanner');
       b.textContent = 'Demo-lijst met ' + state.songs.length + ' nummers. De volledige Top 2000 volgt.';
       b.hidden = false;
     }
-    buildDeck(false);
+    // een ronde die naar onbekende nummers verwijst (lijst vervangen) vervalt
+    if (state.current && !state.current.order.every((p) => state.byP.has(p))) state.current = null;
+    renderHome(); show('homeView');
+    startSync();
   }
 
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

@@ -1,0 +1,52 @@
+// Inloggen (Google) + voortgang opslaan in Firestore. Wordt alleen geladen als firebase-config.js is ingevuld.
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
+import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut as fbSignOut }
+  from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
+import { getFirestore, doc, getDoc, setDoc, collection, getDocs, writeBatch }
+  from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
+
+const clean = (o) => JSON.parse(JSON.stringify(o)); // Firestore accepteert geen undefined
+
+export async function init(cfg, hooks) {
+  const app = initializeApp(cfg);
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+  const provider = new GoogleAuthProvider();
+  let user = null;
+
+  getRedirectResult(auth).catch(() => {});
+  onAuthStateChanged(auth, (u) => { user = u; hooks.onUser(u); });
+
+  const uid = () => { if (!user) throw new Error('niet ingelogd'); return user.uid; };
+
+  return {
+    async signIn() {
+      try { await signInWithPopup(auth, provider); }
+      catch (e) {
+        if (e && (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment')) await signInWithRedirect(auth, provider);
+        else if (!e || e.code !== 'auth/popup-closed-by-user') throw e;
+      }
+    },
+    signOut() { return fbSignOut(auth); },
+
+    pushAnswer(a) { return setDoc(doc(db, 'users', uid(), 'answers', a.id), clean(a)); },
+    pushState(s) { return setDoc(doc(db, 'users', uid()), clean(s)); },
+
+    // Stuurt lokale antwoorden die nog niet online staan omhoog; geeft online-only antwoorden + toestand terug.
+    async reconcile(localAnswers) {
+      const id = uid();
+      const snap = await getDocs(collection(db, 'users', id, 'answers'));
+      const remote = new Map();
+      snap.forEach((d) => remote.set(d.id, d.data()));
+      const localIds = new Set(localAnswers.map((a) => a.id));
+      const missing = localAnswers.filter((a) => !remote.has(a.id));
+      for (let i = 0; i < missing.length; i += 400) {
+        const batch = writeBatch(db);
+        missing.slice(i, i + 400).forEach((a) => batch.set(doc(db, 'users', id, 'answers', a.id), clean(a)));
+        await batch.commit();
+      }
+      const st = await getDoc(doc(db, 'users', id));
+      return { answers: Array.from(remote.values()).filter((a) => !localIds.has(a.id)), state: st.exists() ? st.data() : null };
+    }
+  };
+}
