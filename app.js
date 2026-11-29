@@ -14,13 +14,21 @@
     songs: [], byP: new Map(), meta: {},
     settings: Object.assign({ length: 30, year: true }, store.get('settings', {})),
     answers: store.get('answers', []), rounds: store.get('rounds', []), current: store.get('current', null),
-    stateUpdated: store.get('stateUpdated', 0),
+    stateUpdated: store.get('stateUpdated', 0), main: store.get('main', null),
     mode: 'all', values: [], scope: 'round', homeScope: store.get('homeScope', 'total'), resScope: 'round', resultId: null, resultNote: '',
     phase: 'idle', runId: 0, song: null, cover: null, sources: [], switching: false,
     clipStart: 0, clipLen: 30, unlocked: false, lastId: null,
     user: null, sync: null, isAdmin: false
   };
   const audio = $('audio');
+  // De 'Alle nummers'-run (state.main) loopt door tot alle nummers geweest zijn; state.current kan ernaar verwijzen.
+  function fixRef() {
+    if (state.current && state.current.ref === 'main') state.current = state.main || null;
+    // Een al lopende 'Alle nummers'-ronde van vóór deze functie wordt de doorlopende run: er gaat niets verloren.
+    if (state.current && !state.main && state.current.mode === 'all') state.main = state.current;
+  }
+  fixRef();
+  const curOut = () => (state.current && state.current === state.main ? { ref: 'main' } : state.current);
 
   /* ---------- thema ---------- */
   function applyTheme(t) {
@@ -47,11 +55,11 @@
   function touchState() {
     state.stateUpdated = Date.now();
     store.set('settings', state.settings); store.set('rounds', state.rounds);
-    store.set('current', state.current); store.set('stateUpdated', state.stateUpdated);
+    store.set('current', curOut()); store.set('main', state.main); store.set('stateUpdated', state.stateUpdated);
     if (state.sync && state.user) {
       clearTimeout(pushTimer);
       pushTimer = setTimeout(() => {
-        state.sync.pushState({ settings: state.settings, rounds: state.rounds, current: state.current, stateUpdated: state.stateUpdated, profile: { name: state.user.displayName || '', email: state.user.email || '' } }).catch(() => {});
+        state.sync.pushState({ settings: state.settings, rounds: state.rounds, current: curOut(), main: state.main || null, stateUpdated: state.stateUpdated, profile: { name: state.user.displayName || '', email: state.user.email || '' } }).catch(() => {});
       }, 1500);
     }
   }
@@ -247,7 +255,7 @@
     const chips = $('chips');
     chips.innerHTML = '';
     let hint = '';
-    if (state.mode === 'all') hint = 'Alle ' + state.songs.length + ' nummers.' + (missing.length ? ' ' + missing.join(' en ') + ' volgt binnenkort.' : '');
+    if (state.mode === 'all') hint = 'Alle ' + state.songs.length + ' nummers. Je voortgang hierin blijft altijd bewaard.' + (missing.length ? ' ' + missing.join(' en ') + ' volgt binnenkort.' : '');
     else {
       const opts = S.options(state.songs, state.mode, state.answers);
       if (!opts.length) hint = 'Voor deze modus staan nog geen gegevens in de lijst (zie README: lijst verrijken).';
@@ -270,17 +278,21 @@
     $('modeHint').textContent = hint;
     $('startBtn').disabled = selection().length === 0 || (state.mode !== 'all' && !state.values.length);
 
-    const c = state.current;
+    const m = state.main && state.main.idx < state.main.order.length ? state.main : null;
+    $('startBtn').textContent = state.mode === 'all' && m ? 'Verder met alle nummers (' + (m.idx + 1) + ' van ' + m.order.length + ')' : 'Start ronde';
+    const c = state.current || m;
     $('resumeBox').hidden = !c;
-    if (c) $('resumeInfo').textContent = 'Ronde bezig: ' + c.label + ' · ' + roundAnswers(c.id).length + ' antwoorden';
+    if (c) $('resumeInfo').textContent = (c === state.main ? 'Alle nummers: nummer ' + (c.idx + 1) + ' van ' + c.order.length : 'Ronde bezig: ' + c.label) + ' · ' + roundAnswers(c.id).length + ' antwoorden';
 
     renderHomeProgress();
     renderScore();
   }
 
+  function lastTs(r) { return roundAnswers(r.id).reduce((m, x) => Math.max(m, x.ts || 0), r.start); }
   function lastRound() {
     const all = state.rounds.concat(state.current ? [state.current] : []);
-    return all.reduce((best, r) => (!best || r.start > best.start ? r : best), null);
+    if (state.main && state.main !== state.current) all.push(state.main);
+    return all.reduce((best, r) => (!best || lastTs(r) > lastTs(best) ? r : best), null);
   }
 
   function renderHomeProgress() {
@@ -288,7 +300,7 @@
     if (state.homeScope === 'last') {
       const r = lastRound();
       if (!r) { $('homeScopeLabel').textContent = 'Nog geen ronde gespeeld.'; $('homeOverview').innerHTML = overviewHtml([], {}); return; }
-      $('homeScopeLabel').textContent = r.label + ' · ' + new Date(r.start).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' }) + (r.end ? '' : ' (bezig)');
+      $('homeScopeLabel').textContent = r.label + ' · ' + new Date(lastTs(r)).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' }) + (r.end ? '' : ' (bezig)');
       $('homeOverview').innerHTML = overviewHtml(roundAnswers(r.id), { tap: true });
     } else {
       $('homeScopeLabel').textContent = 'Alle antwoorden bij elkaar';
@@ -307,16 +319,33 @@
   function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
   function startRound(list, mode, values, label) {
+    const isMain = !list && !mode && state.mode === 'all';
     list = list || selection(); mode = mode || state.mode; values = values || state.values; label = label || S.roundLabel(mode, values);
     if (!list.length) return;
-    if (state.current && !confirm('Je lopende ronde wordt afgerond en bewaard in je voortgang. Nieuwe ronde starten?')) return;
-    if (state.current) finishRound(true);
+    const cur = state.current;
+    // Gewone ronde loopt nog: afronden na bevestiging. De 'Alle nummers'-run blijft altijd bewaard en vraagt niets.
+    if (cur && cur !== state.main) {
+      if (!confirm('Je lopende ronde wordt afgerond en bewaard in je voortgang. Nieuwe ronde starten?')) return;
+      finishRound(true);
+    }
+    state.current = null;
     unlockAudio();
-    state.current = {
-      id: 'r' + Date.now().toString(36), mode: mode, values: values.slice(),
-      label: label, start: Date.now(),
-      order: shuffle(list.map((s) => s.p)), idx: 0
-    };
+    if (isMain) {
+      const m = state.main;
+      if (!m || m.idx >= m.order.length || !m.order.every((p) => state.byP.has(p))) {
+        // nummers die je nog nooit beantwoordde komen eerst; daarna de rest
+        const seen = new Set(state.answers.map((x) => x.p));
+        const fresh = shuffle(list.filter((s) => !seen.has(s.p)).map((s) => s.p)), old = shuffle(list.filter((s) => seen.has(s.p)).map((s) => s.p));
+        state.main = { id: 'm' + Date.now().toString(36), mode: 'all', values: [], label: 'Alle nummers', start: Date.now(), order: fresh.concat(old), idx: 0 };
+      }
+      state.current = state.main;
+    } else {
+      state.current = {
+        id: 'r' + Date.now().toString(36), mode: mode, values: values.slice(),
+        label: label, start: Date.now(),
+        order: shuffle(list.map((s) => s.p)), idx: 0
+      };
+    }
     touchState();
     enterQuiz();
   }
@@ -324,6 +353,9 @@
   function enterQuiz() {
     show('quizView');
     $('roundLabel').textContent = state.current.label;
+    const main = state.current === state.main;
+    $('mainNote').hidden = !main;
+    $('finishBtn').textContent = main ? 'Stoppen en tussenstand bekijken' : 'Ronde afronden en uitslag bekijken';
     state.scope = 'round'; state.lastId = null;
     $('result').hidden = true; $('nextBtn').hidden = true;
     renderLive();
@@ -427,13 +459,18 @@
     audio.pause();
     state.phase = 'idle';
     const n = roundAnswers(c.id).length;
+    const isMain = c === state.main;
+    const done = !isMain || c.idx >= c.order.length;   // de 'Alle nummers'-run blijft open tot alle nummers geweest zijn
     state.current = null;
-    if (n) state.rounds.push({ id: c.id, mode: c.mode, values: c.values, label: c.label, start: c.start, end: Date.now() });
+    if (done) {
+      if (isMain) state.main = null;
+      if (n) state.rounds.push({ id: c.id, mode: c.mode, values: c.values, label: c.label, start: c.start, end: Date.now() });
+    }
     touchState();
     if (silent) return;
     if (!n) { renderHome(); show('homeView'); return; }
     state.resultId = c.id; state.resScope = 'round';
-    state.resultNote = (auto ? 'Alle ' + c.order.length + ' nummers gehad · ' : '') + c.label + ' · ' + new Date().toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' });
+    state.resultNote = (done ? (auto ? 'Alle ' + c.order.length + ' nummers gehad · ' : '') : 'Tussenstand: ' + c.idx + ' van ' + c.order.length + ' nummers · ') + c.label + ' · ' + new Date().toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' });
     renderResults();
     show('resultsView');
   }
@@ -481,8 +518,9 @@
       el.querySelectorAll('[data-uscope]').forEach((b) => b.classList.toggle('on', b.dataset.uscope === u.scope));
       const st = u.data.state || {}, answers = u.data.answers, label = el.querySelector('.ulabel'), over = el.querySelector('.uover');
       if (u.scope === 'last') {
-        const all = (st.rounds || []).concat(st.current ? [st.current] : []);
-        const rd = all.reduce((best, x) => (!best || x.start > best.start ? x : best), null);
+        const all = (st.rounds || []).concat(st.main ? [st.main] : [], st.current && !st.current.ref ? [st.current] : []);
+        const rec = (x) => answers.reduce((m, y) => (y.r === x.id ? Math.max(m, y.ts || 0) : m), x.start);
+        const rd = all.reduce((best, x) => (!best || rec(x) > rec(best) ? x : best), null);
         if (!rd) { label.textContent = 'Nog geen ronde gespeeld.'; over.innerHTML = overviewHtml([], {}); return; }
         label.textContent = rd.label + ' · ' + fmtDate(rd.start) + (rd.end ? '' : ' (bezig)');
         over.innerHTML = overviewHtml(answers.filter((x) => x.r === rd.id), {});
@@ -544,8 +582,8 @@
     const list = ps.map((p) => state.byP.get(p)).filter(Boolean);
     startRound(list, 'tile', [k], S.OUTCOME_LABEL[k] + (r ? ' (laatste ronde)' : ''));
   });
-  $('resumeBtn').addEventListener('click', () => { unlockAudio(); enterQuiz(); });
-  $('endResumeBtn').addEventListener('click', () => finishRound(false));
+  $('resumeBtn').addEventListener('click', () => { if (!state.current) state.current = state.main; if (!state.current) return; unlockAudio(); enterQuiz(); });
+  $('endResumeBtn').addEventListener('click', () => { if (!state.current) state.current = state.main; finishRound(false); });
   $('finishBtn').addEventListener('click', () => finishRound(false));
   $('newRoundBtn').addEventListener('click', () => { renderHome(); show('homeView'); });
   $('nextBtn').addEventListener('click', () => { unlockAudio(); nextRound(); });
@@ -565,7 +603,7 @@
   $('setYear').addEventListener('change', (e) => { state.settings.year = e.target.checked; touchState(); });
   $('resetBtn').addEventListener('click', () => {
     if (!confirm('Alle voortgang op dit apparaat wissen?' + (state.user ? ' Opgeslagen voortgang in je account komt bij het volgende inloggen terug.' : ''))) return;
-    state.answers = []; state.rounds = []; state.current = null; state.lastId = null;
+    state.answers = []; state.rounds = []; state.current = null; state.main = null; state.lastId = null;
     persistAnswers(); touchState(); renderHome();
   });
 
@@ -606,10 +644,13 @@
       state.rounds = Array.from(byId.values()).sort((a, b) => a.start - b.start);
       if ((rs.stateUpdated || 0) > state.stateUpdated) {
         state.current = rs.current || null;
+        if ('main' in rs) state.main = rs.main || null;
+        fixRef();
         Object.assign(state.settings, rs.settings || {});
         $('setLength').value = String(state.settings.length); $('setYear').checked = !!state.settings.year;
       }
       if (state.current && state.rounds.some((r) => r.id === state.current.id)) state.current = null;
+      if (state.main && state.rounds.some((r) => r.id === state.main.id)) { if (state.current === state.main) state.current = null; state.main = null; }
     }
     touchState();
   }
@@ -636,7 +677,7 @@
     try {
       if (state.answers.length && await state.sync.isNewAccount()) {
         const keep = await askMigrate(state.answers.length);
-        if (!keep) { state.answers = []; state.rounds = []; state.current = null; state.lastId = null; persistAnswers(); touchState(); }
+        if (!keep) { state.answers = []; state.rounds = []; state.current = null; state.main = null; state.lastId = null; persistAnswers(); touchState(); }
       }
       const remote = await state.sync.reconcile(state.answers);
       mergeRemote(remote);
@@ -685,6 +726,7 @@
     }
     // een ronde die naar onbekende nummers verwijst (lijst vervangen) vervalt
     if (state.current && !state.current.order.every((p) => state.byP.has(p))) state.current = null;
+    if (state.main && !state.main.order.every((p) => state.byP.has(p))) { if (state.current === state.main) state.current = null; state.main = null; }
     renderHome(); show('homeView');
     startSync();
   }
