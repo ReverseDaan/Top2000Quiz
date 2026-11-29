@@ -208,3 +208,10 @@ html[data-theme="bauhaus"] .ucard { border-color: #111; }
 .tile.tap { cursor: pointer; font: inherit; width: 100%; }
 .tile.tap:active { transform: scale(.97); }
 .tap-hint { margin: 6px 0 0; text-align: center; }
+
+/* Volgende staat naast Controleer (op de plek van het oude 'Geen idee') en valt op */
+.row > button { flex: 1; }
+.next { padding: 12px 10px; font-size: 1rem; font-weight: 700; cursor: pointer; color: #fff; background: #7a3cff; border: var(--bw) solid #7a3cff; border-radius: var(--radius-s); }
+.next[hidden] { display: none; }
+html[data-theme="bauhaus"] .next { border-color: #111; box-shadow: 3px 3px 0 #111; }
+.next:active { transform: scale(.98); }

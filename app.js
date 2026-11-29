@@ -345,7 +345,7 @@
     while (state.switching) await new Promise((r) => setTimeout(r, 100));
     $('result').hidden = true; $('nextBtn').hidden = true; $('swapBtn').hidden = true;
     $('playBtn').disabled = true;
-    ['artist', 'title', 'year', 'checkBtn', 'skipBtn'].forEach((id) => { $(id).disabled = true; });
+    ['artist', 'title', 'year', 'checkBtn'].forEach((id) => { $(id).disabled = true; });
     audio.pause();
     ['artist', 'title', 'year'].forEach((id) => { $(id).value = ''; });
     setStatus('Fragment zoeken…');
@@ -371,7 +371,7 @@
       return;
     }
     state.phase = 'guessing';
-    ['artist', 'title', 'year', 'checkBtn', 'skipBtn'].forEach((id) => { $(id).disabled = false; });
+    ['artist', 'title', 'year', 'checkBtn'].forEach((id) => { $(id).disabled = false; });
     $('playBtn').disabled = false; $('swapBtn').hidden = false;
     $('artist').focus({ preventScroll: true });
     setStatus('Luister…');
@@ -406,12 +406,11 @@
     $('points').textContent = '+' + pts + ' ' + (pts === 1 ? 'punt' : 'punten');
     $('result').hidden = false;
     state.phase = 'revealed';
-    ['artist', 'title', 'year', 'checkBtn', 'skipBtn'].forEach((id) => { $(id).disabled = true; });
+    ['artist', 'title', 'year', 'checkBtn'].forEach((id) => { $(id).disabled = true; });
     $('swapBtn').hidden = true;
     $('nextBtn').textContent = c.idx >= c.order.length ? 'Naar de uitslag' : 'Volgende'; $('nextBtn').hidden = false;
     $('nextBtn').focus({ preventScroll: true });
     renderLive(); renderScore();
-    $('result').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
   function mark(id, cls, text) { const el = $(id); el.className = cls; el.textContent = text; }
 
@@ -559,7 +558,6 @@
     e.preventDefault();
     if (state.phase === 'guessing') reveal({ artist: $('artist').value, title: $('title').value, year: $('year').value });
   });
-  $('skipBtn').addEventListener('click', () => { if (state.phase === 'guessing') reveal(null); });
 
   $('setLength').value = String(state.settings.length);
   $('setYear').checked = !!state.settings.year;
