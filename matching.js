@@ -62,6 +62,30 @@
     return n.split(' ').filter((w) => !SEP_WORDS.has(w)).join(' ');
   }
 
+  // Woordenbak: zonder scheidingstekens en in willekeurige volgorde. De woorden van het antwoord moeten
+  // precies de woorden van één of meer hele artiesten van het nummer zijn (dus niet maar een deel van een naam).
+  function tokens(parts) {
+    const out = [];
+    parts.forEach(function (p) { p.split(' ').forEach(function (w) { if (w && !SEP_WORDS.has(w)) out.push(w); }); });
+    return out;
+  }
+  function sameBag(gt, at) {
+    if (!gt.length || !at.length) return false;
+    return gt.every(function (g) { return at.some(function (a) { return close(g, a); }); }) &&
+      at.every(function (a) { return gt.some(function (g) { return close(g, a); }); });
+  }
+  function bagMatch(guess, artist) {
+    const gt = tokens(splitParts(guess));
+    const ap = splitParts(artist);
+    if (ap.length > 6) return false;
+    for (let mask = 1; mask < (1 << ap.length); mask++) {
+      const sel = [];
+      for (let i = 0; i < ap.length; i++) if (mask & (1 << i)) sel.push(ap[i]);
+      if (sameBag(gt, tokens(sel))) return true;
+    }
+    return false;
+  }
+
   function matchTitle(guess, title) {
     return close(norm(guess), norm(title));
   }
@@ -76,7 +100,8 @@
     if (close(stripSep(g), stripSep(norm(artist)))) return true;
     const gp = splitParts(guess);
     const ap = splitParts(artist);
-    return gp.length > 0 && gp.every(function (x) { return ap.some(function (a) { return close(x, a); }); });
+    if (gp.length > 0 && gp.every(function (x) { return ap.some(function (a) { return close(x, a); }); })) return true;
+    return bagMatch(guess, artist);
   }
 
   function matchYear(guess, year) {

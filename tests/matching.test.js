@@ -60,3 +60,13 @@ test('artiest: elke samenwerking in de lijst werkt met andere scheidingswoorden'
   }
   assert.deepEqual(fails, []);
 });
+
+test('artiest: volgorde maakt niet uit, ook zonder scheidingstekens', () => {
+  const M = require('../matching.js');
+  assert.ok(M.matchArtist('Garfunkel Simon', 'Simon & Garfunkel'));
+  assert.ok(M.matchArtist('Borsato Marco Smit Jan', 'Jan Smit & Marco Borsato'));
+  assert.ok(M.matchArtist('Freek en Suzan', 'Suzan & Freek'));
+  assert.ok(M.matchArtist('Blowfish and Hootie', 'Hootie & the Blowfish'));
+  assert.ok(M.matchArtist('Gabriel Peter', 'Peter Gabriel'));
+  assert.ok(!M.matchArtist('Peter', 'Peter Gabriel'));
+});
