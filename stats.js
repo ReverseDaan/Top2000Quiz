@@ -14,8 +14,10 @@
   function decadeYearStats(answers) {
     const m = new Map();
     for (const a of answers) {
-      if (a.yg === null || a.yg === undefined || !isFinite(a.yg)) continue;
-      const d = decadeOf(a.y), e = a.yg - a.y;
+      // Ook oudere/opgeslagen antwoorden: jaartal kan als tekst zijn bewaard; onzin (leeg, '75', 0) telt niet mee
+      const g = a.yg === null || a.yg === undefined || a.yg === '' ? NaN : Number(a.yg), y = Number(a.y);
+      if (!Number.isFinite(g) || !Number.isFinite(y) || g < 1800 || g > 2100) continue;
+      const d = decadeOf(y), e = g - y;
       const o = m.get(d) || { n: 0, sum: 0, abs: 0 };
       o.n++; o.sum += e; o.abs += Math.abs(e); m.set(d, o);
     }
