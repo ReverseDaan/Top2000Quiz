@@ -142,10 +142,13 @@
       for (const [dec, st] of decadeYearStats(answers)) {
         const lo = Math.max(dec, yMin), hi = Math.min(dec + 9, yMax);
         if (lo > hi) continue;
-        const arrow = st.mean >= 0.5 ? '↑' : st.mean <= -0.5 ? '↓' : '→';
-        const how = arrow === '↑' ? 'te laat' : arrow === '↓' ? 'te vroeg' : 'zonder duidelijke richting';
-        bands.push({ x: padX + ((lo + hi) / 2 - yMin + 0.5) * colW, text: arrow + fmtNum(st.abs),
-          title: dec + 's: gemiddeld ' + fmtNum(st.abs) + ' jaar ernaast, meestal ' + how + ' (' + st.n + (st.n === 1 ? ' jaartal)' : ' jaartallen)') });
+        // ← te vroeg geschat, → te laat; • gemiddeld (vrijwel) precies goed; ↔ fouten aan beide kanten
+        const dot = st.abs < 0.5;
+        const arrow = dot ? '•' : st.mean >= 0.5 ? '→' : st.mean <= -0.5 ? '←' : '↔';
+        const how = dot ? 'gemiddeld (vrijwel) precies goed' : arrow === '→' ? 'gemiddeld ' + fmtNum(st.abs) + ' jaar ernaast, meestal te laat'
+          : arrow === '←' ? 'gemiddeld ' + fmtNum(st.abs) + ' jaar ernaast, meestal te vroeg' : 'gemiddeld ' + fmtNum(st.abs) + ' jaar ernaast, aan beide kanten';
+        bands.push({ x: padX + ((lo + hi) / 2 - yMin + 0.5) * colW, text: dot && st.abs === 0 ? '•' : arrow + fmtNum(st.abs),
+          title: dec + 's: ' + how + ' (' + st.n + (st.n === 1 ? ' jaartal)' : ' jaartallen)') });
       }
       if (bands.length) strip = 12;
     }

@@ -90,5 +90,7 @@ test('jaartal-inschatting per decennium: gemiddelde afwijking en richting', () =
   assert.deepEqual(m.get(1970), { n: 2, mean: 0.5, abs: 2.5 });
   assert.equal(m.get(1980).abs, 0);
   const L = S.layoutPlot([{ y: 1975, yg: 1978, a: 1, t: 1 }], [1950, 2025], { yearBands: true });
-  assert.equal(L.bands.length, 1); assert.match(L.bands[0].text, /^↑3/);
+  assert.equal(L.bands.length, 1); assert.match(L.bands[0].text, /^→3/);
+  const L2 = S.layoutPlot([{ y: 1985, yg: 1985, a: 1, t: 1 }, { y: 1965, yg: 1962, a: 1, t: 1 }, { y: 1955, yg: 1954, a: 1, t: 1 }, { y: 1955, yg: 1956, a: 1, t: 1 }], [1950, 2025], { yearBands: true });
+  assert.deepEqual(L2.bands.map((b) => b.text).sort(), ['↔1', '←3', '•'].sort());
 });

@@ -214,7 +214,7 @@
   const plotFor = (answers, lastId) => '<div class="plot">' + S.plotSvg(answers, S.yearRange(state.songs), {
     lastId: lastId, yearBands: true, labelOf: (a) => titleOf(a.p) + ' – ' + artistOf(a.p) + ' (' + a.y + ')'
   }) + '</div>';
-  const YEAR_NOTE = '<div class="hint yb-note">Jaartal: ↑ gemiddeld te laat, ↓ te vroeg · getal = afwijking in jaren</div>';
+  const YEAR_NOTE = '<div class="hint yb-note">Jaartal: → gemiddeld te laat, ← te vroeg, • precies goed · getal = afwijking in jaren</div>';
 
   // Per overzicht onthouden we de antwoorden, zodat een tik erop ze in een pop-up kan tonen.
   const ovStore = new Map(); let ovSeq = 0;
