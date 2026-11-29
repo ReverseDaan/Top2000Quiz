@@ -204,3 +204,7 @@ html[data-theme="bauhaus"] .ucard { border-color: #111; }
 .ucard.open .chev { transform: rotate(180deg); }
 .ubody { padding: 12px; }
 .ubody[hidden] { display: none; }
+
+.tile.tap { cursor: pointer; font: inherit; width: 100%; }
+.tile.tap:active { transform: scale(.97); }
+.tap-hint { margin: 6px 0 0; text-align: center; }

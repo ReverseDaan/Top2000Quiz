@@ -198,9 +198,10 @@
   function overviewHtml(answers, opts) {
     opts = opts || {};
     const sum = S.summarize(answers);
-    const tiles = ['artist', 'title', 'both', 'none'].map((k) =>
-      '<div class="tile t-' + k + '"><b>' + sum[k] + '</b><span>' + S.OUTCOME_LABEL[k] + '</span></div>').join('');
-    let html = '<div class="tiles">' + tiles + '</div>' +
+    const tiles = ['artist', 'title', 'both', 'none'].map((k) => (opts.tap && sum[k] > 0)
+      ? '<button type="button" class="tile tap t-' + k + '" data-outcome="' + k + '"><b>' + sum[k] + '</b><span>' + S.OUTCOME_LABEL[k] + '</span></button>'
+      : '<div class="tile t-' + k + '"><b>' + sum[k] + '</b><span>' + S.OUTCOME_LABEL[k] + '</span></div>').join('');
+    let html = '<div class="tiles">' + tiles + '</div>' + (opts.tap && sum.n ? '<div class="hint tap-hint">Tik op een kleur om precies die nummers te oefenen.</div>' : '') +
       '<div class="sumline"><span><b>' + sum.n + '</b> antwoorden</span><span>Artiest <b>' + sum.artistPct + '%</b></span>' +
       '<span>Titel <b>' + sum.titlePct + '%</b></span>' +
       (sum.yearGiven ? '<span>Jaar <b>' + sum.yearOk + '/' + sum.yearGiven + '</b></span>' : '') +
@@ -288,10 +289,10 @@
       const r = lastRound();
       if (!r) { $('homeScopeLabel').textContent = 'Nog geen ronde gespeeld.'; $('homeOverview').innerHTML = overviewHtml([], {}); return; }
       $('homeScopeLabel').textContent = r.label + ' · ' + new Date(r.start).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' }) + (r.end ? '' : ' (bezig)');
-      $('homeOverview').innerHTML = overviewHtml(roundAnswers(r.id), {});
+      $('homeOverview').innerHTML = overviewHtml(roundAnswers(r.id), { tap: true });
     } else {
       $('homeScopeLabel').textContent = 'Alle antwoorden bij elkaar';
-      $('homeOverview').innerHTML = overviewHtml(state.answers, {});
+      $('homeOverview').innerHTML = overviewHtml(state.answers, { tap: true });
     }
   }
 
@@ -305,15 +306,15 @@
   /* ---------- rondes ---------- */
   function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
-  function startRound() {
-    const list = selection();
+  function startRound(list, mode, values, label) {
+    list = list || selection(); mode = mode || state.mode; values = values || state.values; label = label || S.roundLabel(mode, values);
     if (!list.length) return;
     if (state.current && !confirm('Je lopende ronde wordt afgerond en bewaard in je voortgang. Nieuwe ronde starten?')) return;
     if (state.current) finishRound(true);
     unlockAudio();
     state.current = {
-      id: 'r' + Date.now().toString(36), mode: state.mode, values: state.values.slice(),
-      label: S.roundLabel(state.mode, state.values), start: Date.now(),
+      id: 'r' + Date.now().toString(36), mode: mode, values: values.slice(),
+      label: label, start: Date.now(),
       order: shuffle(list.map((s) => s.p)), idx: 0
     };
     touchState();
@@ -533,7 +534,17 @@
     const b = e.target.closest('button[data-rscope]');
     if (b) { state.resScope = b.dataset.rscope; renderResults(); }
   });
-  $('startBtn').addEventListener('click', startRound);
+  $('startBtn').addEventListener('click', () => startRound());
+  // Tegel op "Jouw voortgang": oefen precies de nummers achter die kleur (binnen Totaal of Laatste ronde)
+  $('homeOverview').addEventListener('click', (e) => {
+    const t = e.target.closest('button[data-outcome]'); if (!t) return;
+    const k = t.dataset.outcome;
+    const r = state.homeScope === 'last' ? lastRound() : null;
+    const pool = r ? roundAnswers(r.id) : state.answers;
+    const ps = Array.from(new Set(pool.filter((x) => S.outcome(x.a, x.t) === k).map((x) => x.p)));
+    const list = ps.map((p) => state.byP.get(p)).filter(Boolean);
+    startRound(list, 'tile', [k], S.OUTCOME_LABEL[k] + (r ? ' (laatste ronde)' : ''));
+  });
   $('resumeBtn').addEventListener('click', () => { unlockAudio(); enterQuiz(); });
   $('endResumeBtn').addEventListener('click', () => finishRound(false));
   $('finishBtn').addEventListener('click', () => finishRound(false));
