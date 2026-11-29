@@ -413,8 +413,12 @@
 
   function reveal(guess) {
     const s = state.song, c = state.current;
-    const okA = guess ? M.matchArtist(guess.artist, s.a) : false;
-    const okT = guess ? M.matchTitle(guess.title, s.t) : false;
+    let okA = guess ? M.matchArtist(guess.artist, s.a) : false;
+    let okT = guess ? M.matchTitle(guess.title, s.t) : false;
+    // Artiest en titel omgedraaid ingevuld: telt als goed (alleen als normaal beide fout zijn)
+    const swapped = !!guess && !okA && !okT && guess.artist.trim() !== '' && guess.title.trim() !== '' &&
+      M.matchArtist(guess.title, s.a) && M.matchTitle(guess.artist, s.t);
+    if (swapped) { okA = true; okT = true; }
     const yearGiven = !!guess && String(guess.year).trim() !== '';
     const okY = yearGiven ? M.matchYear(guess.year, s.y) : false;
     const pts = (okA ? 1 : 0) + (okT ? 1 : 0) + (state.settings.year && okY ? 1 : 0);
@@ -443,6 +447,7 @@
     $('nextBtn').textContent = c.idx >= c.order.length ? 'Naar de uitslag' : 'Volgende'; $('nextBtn').hidden = false;
     $('nextBtn').focus({ preventScroll: true });
     renderLive(); renderScore();
+    if (swapped) { const d = $('swapDlg'); if (!d.open) d.showModal(); }
   }
   function mark(id, cls, text) { const el = $(id); el.className = cls; el.textContent = text; }
 
@@ -591,6 +596,7 @@
     if (state.phase !== 'guessing' || !state.current) return;
     unlockAudio(); state.current.idx++; touchState(); state.phase = 'idle'; nextRound();
   });
+  $('swapOk').addEventListener('click', () => $('swapDlg').close());
   $('playBtn').addEventListener('click', togglePlay);
   $('guessForm').addEventListener('submit', (e) => {
     e.preventDefault();
