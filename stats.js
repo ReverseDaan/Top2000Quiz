@@ -10,6 +10,21 @@
   function decadeOf(y) { return Math.floor(y / 10) * 10; }
   function pct(x, n) { return n ? Math.round((100 * x) / n) : 0; }
 
+  /* Jaartal-inschatting per decennium van het nummer: gemiddelde afwijking (abs) en richting (gem. verschil). */
+  function decadeYearStats(answers) {
+    const m = new Map();
+    for (const a of answers) {
+      if (a.yg === null || a.yg === undefined || !isFinite(a.yg)) continue;
+      const d = decadeOf(a.y), e = a.yg - a.y;
+      const o = m.get(d) || { n: 0, sum: 0, abs: 0 };
+      o.n++; o.sum += e; o.abs += Math.abs(e); m.set(d, o);
+    }
+    const out = new Map();
+    for (const [d, o] of m) out.set(d, { n: o.n, mean: o.sum / o.n, abs: o.abs / o.n });
+    return out;
+  }
+  const fmtNum = (x) => (x < 10 ? x.toFixed(1).replace(/\.0$/, '') : String(Math.round(x))).replace('.', ',');
+
   function summarize(answers) {
     const s = { n: 0, artist: 0, title: 0, both: 0, none: 0, artistOk: 0, titleOk: 0, yearGiven: 0, yearOk: 0, points: 0 };
     for (const a of answers) {
@@ -110,7 +125,7 @@
     let d = Math.min(colW * 0.92, 12);
     const room = maxH - axisH - topPad;
     if (maxStack * d > room) d = room / maxStack;
-    const H = Math.max(minH, Math.ceil(maxStack * d + axisH + topPad + 4));
+    let H = Math.max(minH, Math.ceil(maxStack * d + axisH + topPad + 4));
     const dots = [];
     for (const [year, arr] of stacks) {
       arr.forEach((a, k) => {
@@ -122,9 +137,21 @@
         });
       });
     }
+    let strip = 0; const bands = [];
+    if (opts.yearBands) {
+      for (const [dec, st] of decadeYearStats(answers)) {
+        const lo = Math.max(dec, yMin), hi = Math.min(dec + 9, yMax);
+        if (lo > hi) continue;
+        const arrow = st.mean >= 0.5 ? '↑' : st.mean <= -0.5 ? '↓' : '→';
+        const how = arrow === '↑' ? 'te laat' : arrow === '↓' ? 'te vroeg' : 'zonder duidelijke richting';
+        bands.push({ x: padX + ((lo + hi) / 2 - yMin + 0.5) * colW, text: arrow + fmtNum(st.abs),
+          title: dec + 's: gemiddeld ' + fmtNum(st.abs) + ' jaar ernaast, meestal ' + how + ' (' + st.n + (st.n === 1 ? ' jaartal)' : ' jaartallen)') });
+      }
+      if (bands.length) strip = 12;
+    }
     const ticks = [];
     for (let yr = Math.ceil(yMin / 10) * 10; yr <= yMax; yr += 10) ticks.push({ x: padX + (yr - yMin + 0.5) * colW, label: String(yr) });
-    return { width: W, height: H, dots: dots, ticks: ticks, axisY: H - axisH + 2 };
+    return { width: W, height: H + strip, dots: dots.map((dt) => (dt.y += strip, dt)), ticks: ticks, axisY: H - axisH + 2 + strip, bands: bands };
   }
 
   function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
@@ -138,6 +165,7 @@
       out += '<line class="tick" x1="' + t.x.toFixed(1) + '" x2="' + t.x.toFixed(1) + '" y1="' + L.axisY + '" y2="' + (L.axisY + 3) + '"/>' +
         '<text class="tl" x="' + t.x.toFixed(1) + '" y="' + (L.axisY + 12) + '" text-anchor="middle">' + t.label + '</text>';
     }
+    for (const b of L.bands) out += '<text class="yb" x="' + b.x.toFixed(1) + '" y="9" text-anchor="middle"><title>' + esc(b.title) + '</title>' + b.text + '</text>';
     const last = L.dots.length ? opts.lastId : null;
     for (const dt of L.dots) {
       const label = opts.labelOf ? esc(opts.labelOf(dt.answer)) : '';
@@ -151,6 +179,6 @@
   return {
     OUTCOME_LABEL: OUTCOME_LABEL, outcome: outcome, decadeOf: decadeOf, pct: pct, summarize: summarize,
     options: options, filterSongs: filterSongs, roundLabel: roundLabel, yearRange: yearRange,
-    layoutPlot: layoutPlot, plotSvg: plotSvg, esc: esc, weakSets: weakSets
+    layoutPlot: layoutPlot, plotSvg: plotSvg, decadeYearStats: decadeYearStats, esc: esc, weakSets: weakSets
   };
 });

@@ -81,3 +81,14 @@ test('zwakke plek: categorieën sluiten elkaar uit en nummers verplaatsen', () =
   assert.deepEqual(S.filterSongs(songs, 'weak', ['title'], ans).map((s) => s.p), [1, 2]);
   assert.equal(S.roundLabel('weak', ['title', 'both']), 'Zwakke plek: Titel fout, Beide fout');
 });
+
+test('jaartal-inschatting per decennium: gemiddelde afwijking en richting', () => {
+  const m = S.decadeYearStats([
+    { y: 1975, yg: 1978 }, { y: 1976, yg: 1974 }, { y: 1985, yg: 1985 }, { y: 1985, yg: null }
+  ]);
+  assert.equal(m.size, 2);
+  assert.deepEqual(m.get(1970), { n: 2, mean: 0.5, abs: 2.5 });
+  assert.equal(m.get(1980).abs, 0);
+  const L = S.layoutPlot([{ y: 1975, yg: 1978, a: 1, t: 1 }], [1950, 2025], { yearBands: true });
+  assert.equal(L.bands.length, 1); assert.match(L.bands[0].text, /^↑3/);
+});

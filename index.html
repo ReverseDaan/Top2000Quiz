@@ -177,6 +177,14 @@
     </form>
   </dialog>
 
+  <dialog id="ovDlg" class="card dlg dlg-wide" aria-label="Scoreoverzicht">
+    <div class="ov-head"><h2>Scoreoverzicht</h2><button id="ovClose" class="ghost small" type="button" aria-label="Sluiten">✕</button></div>
+    <div id="ovLegend" class="tiles" role="group" aria-label="Filter op categorie"></div>
+    <div class="hint">Tik op een kleur om die categorie te tonen of te verbergen. <span id="ovCount"></span></div>
+    <div id="ovPlot"></div>
+    <ul id="ovList" class="alist"></ul>
+  </dialog>
+
   <dialog id="swapDlg" class="card dlg">
     <form method="dialog" id="swapForm">
       <p><b>You're a dumbass. And we like it. Full points.</b></p>

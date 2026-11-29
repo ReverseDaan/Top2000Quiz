@@ -203,6 +203,21 @@
   const titleOf = (p) => { const s = state.byP.get(p); return s ? s.t : '#' + p; };
   const artistOf = (p) => { const s = state.byP.get(p); return s ? s.a : ''; };
 
+  function rowsHtml(list) {
+    return list.map((a) => {
+      const cls = S.outcome(a.a, a.t);
+      const mine = (a.ag || '–') + ' / ' + (a.tg || '–') + (a.yg ? ' / ' + a.yg : '');
+      return '<li><i class="i-' + cls + '"></i><span>' + S.esc(titleOf(a.p)) + ' — ' + S.esc(artistOf(a.p)) + '</span><span class="y">' + a.y + '</span>' +
+        '<span class="g">jouw antwoord: ' + S.esc(mine) + '</span></li>';
+    }).join('');
+  }
+  const plotFor = (answers, lastId) => '<div class="plot">' + S.plotSvg(answers, S.yearRange(state.songs), {
+    lastId: lastId, yearBands: true, labelOf: (a) => titleOf(a.p) + ' – ' + artistOf(a.p) + ' (' + a.y + ')'
+  }) + '</div>';
+  const YEAR_NOTE = '<div class="hint yb-note">Jaartal: ↑ gemiddeld te laat, ↓ te vroeg · getal = afwijking in jaren</div>';
+
+  // Per overzicht onthouden we de antwoorden, zodat een tik erop ze in een pop-up kan tonen.
+  const ovStore = new Map(); let ovSeq = 0;
   function overviewHtml(answers, opts) {
     opts = opts || {};
     const sum = S.summarize(answers);
@@ -215,18 +230,32 @@
       (sum.yearGiven ? '<span>Jaar <b>' + sum.yearOk + '/' + sum.yearGiven + '</b></span>' : '') +
       '<span><b>' + sum.points + '</b> punten</span></div>';
     if (!answers.length) return html + '<div class="empty">Nog geen antwoorden. Elk antwoord verschijnt hier als stip op het jaar van het nummer.</div>';
-    html += '<div class="plot">' + S.plotSvg(answers, S.yearRange(state.songs), {
-      lastId: opts.lastId, labelOf: (a) => titleOf(a.p) + ' – ' + artistOf(a.p) + ' (' + a.y + ')'
-    }) + '</div>';
-    const rows = answers.slice(-100).reverse().map((a) => {
-      const cls = S.outcome(a.a, a.t);
-      const mine = (a.ag || '–') + ' / ' + (a.tg || '–') + (a.yg ? ' / ' + a.yg : '');
-      return '<li><i class="i-' + cls + '"></i><span>' + S.esc(titleOf(a.p)) + ' — ' + S.esc(artistOf(a.p)) + '</span><span class="y">' + a.y + '</span>' +
-        '<span class="g">jouw antwoord: ' + S.esc(mine) + '</span></li>';
-    }).join('');
-    html += '<ul class="alist">' + rows + '</ul>';
+    const key = 'o' + (++ovSeq); ovStore.set(key, answers);
+    if (ovStore.size > 24) ovStore.delete(ovStore.keys().next().value);
+    html += '<div class="ovtap" data-ov="' + key + '" role="button" tabindex="0" aria-label="Open het volledige scoreoverzicht">' +
+      plotFor(answers, opts.lastId) + (answers.some((x) => x.yg) ? YEAR_NOTE : '') + '<div class="hint ov-hint">Tik op het overzicht voor details en filters</div></div>';
+    html += '<ul class="alist">' + rowsHtml(answers.slice(-100).reverse()) + '</ul>';
     if (answers.length > 100) html += '<div class="hint">Laatste 100 van ' + answers.length + ' antwoorden getoond.</div>';
     return html;
+  }
+
+  /* ---------- pop-up met scoreoverzicht + filters ---------- */
+  const ov = { answers: [], off: new Set() };
+  function renderOverviewDlg() {
+    const sum = S.summarize(ov.answers);
+    $('ovLegend').innerHTML = ['artist', 'title', 'both', 'none'].map((k) =>
+      '<button type="button" class="tile tap t-' + k + (ov.off.has(k) ? ' off' : '') + '" data-f="' + k + '" aria-pressed="' + (!ov.off.has(k)) + '"><b>' + sum[k] + '</b><span>' + S.OUTCOME_LABEL[k] + '</span></button>').join('');
+    const shown = ov.answers.filter((x) => !ov.off.has(S.outcome(x.a, x.t)));
+    $('ovCount').textContent = shown.length + ' van ' + ov.answers.length + ' antwoorden';
+    $('ovPlot').innerHTML = shown.length ? plotFor(shown) + (shown.some((x) => x.yg) ? YEAR_NOTE : '') : '<div class="empty">Geen antwoorden in deze selectie.</div>';
+    const rows = shown.slice(-500).reverse();
+    $('ovList').innerHTML = rowsHtml(rows) + (shown.length > rows.length ? '<li class="hint">Laatste ' + rows.length + ' van ' + shown.length + ' getoond.</li>' : '');
+  }
+  function openOverview(answers) {
+    ov.answers = answers; ov.off = new Set();
+    renderOverviewDlg();
+    const d = $('ovDlg'); if (!d.open) d.showModal();
+    d.scrollTop = 0;
   }
 
   function roundAnswers(id) { return state.answers.filter((a) => a.r === id); }
@@ -596,6 +625,21 @@
     if (state.phase !== 'guessing' || !state.current) return;
     unlockAudio(); state.current.idx++; touchState(); state.phase = 'idle'; nextRound();
   });
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('button[data-outcome]')) return;
+    const t = e.target.closest('.ovtap'); if (!t || !ovStore.has(t.dataset.ov)) return;
+    openOverview(ovStore.get(t.dataset.ov));
+  });
+  document.addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('ovtap') && ovStore.has(e.target.dataset.ov)) { e.preventDefault(); openOverview(ovStore.get(e.target.dataset.ov)); }
+  });
+  $('ovLegend').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-f]'); if (!b) return;
+    const k = b.dataset.f; if (ov.off.has(k)) ov.off.delete(k); else ov.off.add(k);
+    renderOverviewDlg();
+  });
+  $('ovClose').addEventListener('click', () => $('ovDlg').close());
+  $('ovDlg').addEventListener('click', (e) => { if (e.target === $('ovDlg')) $('ovDlg').close(); });
   $('swapOk').addEventListener('click', () => $('swapDlg').close());
   $('playBtn').addEventListener('click', togglePlay);
   $('guessForm').addEventListener('submit', (e) => {
