@@ -144,11 +144,11 @@
       for (const [dec, st] of decadeYearStats(answers)) {
         const lo = Math.max(dec, yMin), hi = Math.min(dec + 9, yMax);
         if (lo > hi) continue;
-        // ← te vroeg geschat, → te laat; • gemiddeld (vrijwel) precies goed; ↔ fouten aan beide kanten
+        // ← gemiddeld te vroeg geschat, → te laat (richting van het gemiddelde verschil); • gemiddeld (vrijwel) precies goed
         const dot = st.abs < 0.5;
-        const arrow = dot ? '•' : st.mean >= 0.5 ? '→' : st.mean <= -0.5 ? '←' : '↔';
-        const how = dot ? 'gemiddeld (vrijwel) precies goed' : arrow === '→' ? 'gemiddeld ' + fmtNum(st.abs) + ' jaar ernaast, meestal te laat'
-          : arrow === '←' ? 'gemiddeld ' + fmtNum(st.abs) + ' jaar ernaast, meestal te vroeg' : 'gemiddeld ' + fmtNum(st.abs) + ' jaar ernaast, aan beide kanten';
+        const arrow = dot ? '•' : st.mean >= 0 ? '→' : '←';
+        const lean = Math.abs(st.mean) < 0.5 ? 'neigt naar ' : 'meestal ';
+        const how = dot ? 'gemiddeld (vrijwel) precies goed' : 'gemiddeld ' + fmtNum(st.abs) + ' jaar ernaast, ' + lean + (arrow === '→' ? 'te laat' : 'te vroeg');
         bands.push({ x: padX + ((lo + hi) / 2 - yMin + 0.5) * colW, text: dot && st.abs === 0 ? '•' : arrow + fmtNum(st.abs),
           title: dec + 's: ' + how + ' (' + st.n + (st.n === 1 ? ' jaartal)' : ' jaartallen)') });
       }
