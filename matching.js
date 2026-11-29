@@ -14,7 +14,32 @@
     s = s.replace(/['’`´]/g, '');            // don't -> dont
     s = s.replace(/[^a-z0-9]+/g, ' ').trim();
     s = s.replace(/^(the|de|het|a)\s+/, '');
-    return s.replace(/\s+/g, ' ');
+    return numberWords(s.replace(/\s+/g, ' '));
+  }
+
+  // Getallen en cijferwoorden zijn uitwisselbaar: "seven nation army" = "7 nation army", "twenty one" = "21".
+  // (Het Nederlandse 'een' laten we weg: dat is vooral een lidwoord.)
+  const NUM = {};
+  ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen']
+    .forEach(function (w, i) { NUM[w] = i; });
+  ['nul', null, 'twee', 'drie', 'vier', 'vijf', 'zes', 'zeven', 'acht', 'negen', 'tien', 'elf', 'twaalf', 'dertien', 'veertien', 'vijftien', 'zestien', 'zeventien', 'achttien', 'negentien']
+    .forEach(function (w, i) { if (w) NUM[w] = i; });
+  const TENS = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90,
+    twintig: 20, dertig: 30, veertig: 40, vijftig: 50, zestig: 60, zeventig: 70, tachtig: 80, negentig: 90 };
+  const BIG = { hundred: 100, honderd: 100, thousand: 1000, duizend: 1000 };
+  function numberWords(s) {
+    const t = s.split(' '), out = [];
+    for (let i = 0; i < t.length; i++) {
+      const w = t[i];
+      if (Object.prototype.hasOwnProperty.call(TENS, w)) {
+        const nx = t[i + 1];
+        if (nx && Object.prototype.hasOwnProperty.call(NUM, nx) && NUM[nx] >= 1 && NUM[nx] <= 9) { out.push(String(TENS[w] + NUM[nx])); i++; }
+        else out.push(String(TENS[w]));
+      } else if (Object.prototype.hasOwnProperty.call(NUM, w)) out.push(String(NUM[w]));
+      else if (Object.prototype.hasOwnProperty.call(BIG, w)) out.push(String(BIG[w]));
+      else out.push(w);
+    }
+    return out.join(' ');
   }
 
   function lev(a, b) {

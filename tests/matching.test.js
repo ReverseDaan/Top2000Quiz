@@ -79,3 +79,15 @@ test('accenten en bijzondere letters tellen als gewone letters', () => {
   assert.ok(M.matchTitle('Dont stop believin', "Don't Stop Believin'"));
   assert.ok(M.matchArtist('S10 en Blof', 'S10 & BLØF'));
 });
+
+test('getallen en cijferwoorden zijn uitwisselbaar in titels en artiesten', () => {
+  assert.ok(M.matchTitle('7 nation army', 'Seven Nation Army'));
+  assert.ok(M.matchTitle('Seven Nation Army', '7 Nation Army'));
+  assert.ok(M.matchTitle('twenty one guns', '21 Guns'));
+  assert.ok(M.matchTitle('Summer of sixty nine', "Summer Of '69"));
+  assert.ok(M.matchTitle('ninety nine luftballons', '99 Luftballons'));
+  assert.ok(M.matchArtist('Three Doors Down', '3 Doors Down'));
+  assert.ok(M.matchArtist('Maroon Five', 'Maroon 5'));
+  assert.ok(M.matchTitle('One', '1'));
+  assert.ok(!M.matchTitle('Two', '3'));
+});
