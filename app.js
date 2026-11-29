@@ -214,7 +214,6 @@
   const plotFor = (answers, lastId) => '<div class="plot">' + S.plotSvg(answers, S.yearRange(state.songs), {
     lastId: lastId, yearBands: true, labelOf: (a) => titleOf(a.p) + ' – ' + artistOf(a.p) + ' (' + a.y + ')'
   }) + '</div>';
-  const YEAR_NOTE = '<div class="hint yb-note">Jaartal: → gemiddeld te laat, ← te vroeg, • precies goed · getal = afwijking in jaren</div>';
 
   // Per overzicht onthouden we de antwoorden, zodat een tik erop ze in een pop-up kan tonen.
   const ovStore = new Map(); let ovSeq = 0;
@@ -233,7 +232,7 @@
     const key = 'o' + (++ovSeq); ovStore.set(key, answers);
     if (ovStore.size > 24) ovStore.delete(ovStore.keys().next().value);
     html += '<div class="ovtap" data-ov="' + key + '" role="button" tabindex="0" aria-label="Open het volledige scoreoverzicht">' +
-      plotFor(answers, opts.lastId) + (answers.some((x) => x.yg) ? YEAR_NOTE : '') + '<div class="hint ov-hint">Tik op het overzicht voor details en filters</div></div>';
+      plotFor(answers, opts.lastId) + '<div class="hint ov-hint">Tik op het overzicht voor details en filters</div></div>';
     html += '<ul class="alist">' + rowsHtml(answers.slice(-100).reverse()) + '</ul>';
     if (answers.length > 100) html += '<div class="hint">Laatste 100 van ' + answers.length + ' antwoorden getoond.</div>';
     return html;
@@ -247,7 +246,7 @@
       '<button type="button" class="tile tap t-' + k + (ov.off.has(k) ? ' off' : '') + '" data-f="' + k + '" aria-pressed="' + (!ov.off.has(k)) + '"><b>' + sum[k] + '</b><span>' + S.OUTCOME_LABEL[k] + '</span></button>').join('');
     const shown = ov.answers.filter((x) => !ov.off.has(S.outcome(x.a, x.t)));
     $('ovCount').textContent = shown.length + ' van ' + ov.answers.length + ' antwoorden';
-    $('ovPlot').innerHTML = shown.length ? plotFor(shown) + (shown.some((x) => x.yg) ? YEAR_NOTE : '') : '<div class="empty">Geen antwoorden in deze selectie.</div>';
+    $('ovPlot').innerHTML = shown.length ? plotFor(shown) : '<div class="empty">Geen antwoorden in deze selectie.</div>';
     const rows = shown.slice(-500).reverse();
     $('ovList').innerHTML = rowsHtml(rows) + (shown.length > rows.length ? '<li class="hint">Laatste ' + rows.length + ' van ' + shown.length + ' getoond.</li>' : '');
   }
