@@ -446,57 +446,62 @@
   }
 
   /* ---------- beheerder: overzicht van deelnemers ---------- */
-  const ad = { sel: null, data: null, scope: 'total' };
+  const fmtDate = (t) => t ? new Date(t).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' }) : 'onbekend';
+
   function setAdmin(on) {
     state.isAdmin = !!on;
     $('menuBtn').hidden = !on; $('menuList').hidden = true;
     if (!on && !$('usersView').hidden) goHome();
   }
-  const fmtDate = (t) => t ? new Date(t).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' }) : 'onbekend';
 
   async function openUsers() {
     state.runId++; audio.pause();
     if (state.phase === 'loading' || state.phase === 'guessing') state.phase = 'idle';
     show('usersView');
-    $('userDetail').hidden = true; ad.sel = null;
     const list = $('usersList'); list.innerHTML = ''; $('usersHint').textContent = 'Laden…';
     try {
       const rows = await state.sync.listUsers();
-      $('usersHint').textContent = rows.length ? rows.length + ' deelnemers. Tik op een naam voor het overzicht.' : 'Nog geen deelnemers.';
-      rows.forEach((r) => {
-        const b = document.createElement('button'); b.type = 'button'; b.dataset.uid = r.uid;
-        const me = state.user && r.uid === state.user.uid ? ' (jij)' : '';
-        b.innerHTML = S.esc((r.name || 'Naamloos (' + r.uid.slice(0, 6) + ')') + me) + '<small>' + (r.count === null ? '' : r.count + ' antwoorden · ') + 'laatst actief ' + fmtDate(r.updated) + '</small>';
-        b.addEventListener('click', () => selectUser(r, b));
-        list.appendChild(b);
-      });
+      $('usersHint').textContent = rows.length ? rows.length + ' deelnemers. Tik op een naam om uit of in te klappen.' : 'Nog geen deelnemers.';
+      rows.forEach((r) => list.appendChild(userCard(r)));
     } catch (e) { $('usersHint').textContent = 'Laden mislukt: ' + (e && e.message ? e.message : e); }
   }
 
-  async function selectUser(r, btn) {
-    document.querySelectorAll('#usersList button').forEach((x) => x.classList.toggle('on', x === btn));
-    ad.sel = r; ad.data = null; ad.scope = 'total';
-    $('userDetail').hidden = false; $('uName').textContent = r.name || 'Naamloos';
-    $('uScopeLabel').textContent = 'Laden…'; $('uOverview').innerHTML = '';
-    window.scrollTo(0, 0);
-    try { ad.data = await state.sync.loadUser(r.uid); renderUserDetail(); }
-    catch (e) { $('uScopeLabel').textContent = 'Laden mislukt: ' + (e && e.message ? e.message : e); }
-  }
-
-  function renderUserDetail() {
-    if (!ad.data) return;
-    document.querySelectorAll('#uScopeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.uscope === ad.scope));
-    const st = ad.data.state || {}, answers = ad.data.answers;
-    if (ad.scope === 'last') {
-      const all = (st.rounds || []).concat(st.current ? [st.current] : []);
-      const r = all.reduce((best, x) => (!best || x.start > best.start ? x : best), null);
-      if (!r) { $('uScopeLabel').textContent = 'Nog geen ronde gespeeld.'; $('uOverview').innerHTML = overviewHtml([], {}); return; }
-      $('uScopeLabel').textContent = r.label + ' · ' + fmtDate(r.start) + (r.end ? '' : ' (bezig)');
-      $('uOverview').innerHTML = overviewHtml(answers.filter((x) => x.r === r.id), {});
-    } else {
-      $('uScopeLabel').textContent = 'Alle antwoorden bij elkaar';
-      $('uOverview').innerHTML = overviewHtml(answers, {});
-    }
+  function userCard(r) {
+    const me = state.user && r.uid === state.user.uid ? ' (jij)' : '';
+    const el = document.createElement('div'); el.className = 'ucard';
+    el.innerHTML = '<button type="button" class="uhead" aria-expanded="false"><span class="uname">' + S.esc((r.name || 'Naamloos (' + r.uid.slice(0, 6) + ')') + me) +
+      '</span><small>' + (r.count === null ? '' : r.count + ' antwoorden · ') + 'laatst actief ' + fmtDate(r.updated) + '</small><i class="chev" aria-hidden="true">▾</i></button>' +
+      '<div class="ubody" hidden><div class="card-head"><span class="ulabel hint"></span>' +
+      '<div class="seg small" role="group" aria-label="Weergave"><button type="button" data-uscope="total" class="on">Totaal</button><button type="button" data-uscope="last">Laatste ronde</button></div></div>' +
+      '<div class="uover"></div></div>';
+    const head = el.querySelector('.uhead'), body = el.querySelector('.ubody');
+    const u = { data: null, scope: 'total', loading: false };
+    const render = () => {
+      if (!u.data) return;
+      el.querySelectorAll('[data-uscope]').forEach((b) => b.classList.toggle('on', b.dataset.uscope === u.scope));
+      const st = u.data.state || {}, answers = u.data.answers, label = el.querySelector('.ulabel'), over = el.querySelector('.uover');
+      if (u.scope === 'last') {
+        const all = (st.rounds || []).concat(st.current ? [st.current] : []);
+        const rd = all.reduce((best, x) => (!best || x.start > best.start ? x : best), null);
+        if (!rd) { label.textContent = 'Nog geen ronde gespeeld.'; over.innerHTML = overviewHtml([], {}); return; }
+        label.textContent = rd.label + ' · ' + fmtDate(rd.start) + (rd.end ? '' : ' (bezig)');
+        over.innerHTML = overviewHtml(answers.filter((x) => x.r === rd.id), {});
+      } else { label.textContent = 'Alle antwoorden bij elkaar'; over.innerHTML = overviewHtml(answers, {}); }
+    };
+    head.addEventListener('click', async () => {
+      const open = body.hidden;
+      body.hidden = !open; head.setAttribute('aria-expanded', String(open)); el.classList.toggle('open', open);
+      if (open && !u.data && !u.loading) {
+        u.loading = true; el.querySelector('.ulabel').textContent = 'Laden…';
+        try { u.data = await state.sync.loadUser(r.uid); render(); }
+        catch (e) { el.querySelector('.ulabel').textContent = 'Laden mislukt: ' + (e && e.message ? e.message : e); }
+        u.loading = false;
+      }
+    });
+    el.querySelector('.seg').addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-uscope]'); if (b) { u.scope = b.dataset.uscope; render(); }
+    });
+    return el;
   }
 
   $('menuBtn').addEventListener('click', (e) => {
@@ -509,11 +514,6 @@
     $('menuList').hidden = true;
     if (b.dataset.go === 'users') openUsers(); else goHome();
   });
-  $('uScopeSeg').addEventListener('click', (e) => {
-    const b = e.target.closest('button[data-uscope]');
-    if (b) { ad.scope = b.dataset.uscope; renderUserDetail(); }
-  });
-
   /* ---------- events ---------- */
   $('homeBtn').addEventListener('click', goHome);
   $('modeSeg').addEventListener('click', (e) => {
