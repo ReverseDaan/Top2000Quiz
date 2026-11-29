@@ -4,7 +4,10 @@
   else root.Matching = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   function norm(s) {
-    s = String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    s = String(s || '').toLowerCase();
+    // letters die niet in een grondletter + accent uiteenvallen
+    s = s.replace(/[øð]/g, 'o').replace(/æ/g, 'ae').replace(/œ/g, 'oe').replace(/ß/g, 'ss').replace(/[đ]/g, 'd').replace(/ł/g, 'l').replace(/þ/g, 'th').replace(/ı/g, 'i');
+    s = s.normalize('NFD').replace(/[̀-ͯ]/g, '');
     s = s.replace(/\(.*?\)|\[.*?\]/g, ' '); // (Remastered), (Taylor's Version), [Live]
     s = s.replace(/\s-\s.*$/, ' ');          // " - 2011 Remaster"
     s = s.replace(/&/g, ' and ');

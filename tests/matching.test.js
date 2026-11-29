@@ -70,3 +70,12 @@ test('artiest: volgorde maakt niet uit, ook zonder scheidingstekens', () => {
   assert.ok(M.matchArtist('Gabriel Peter', 'Peter Gabriel'));
   assert.ok(!M.matchArtist('Peter', 'Peter Gabriel'));
 });
+
+test('accenten en bijzondere letters tellen als gewone letters', () => {
+  assert.ok(M.matchArtist('Blof', 'BLØF'));
+  assert.ok(M.matchArtist('bløf', 'Bløf'));
+  assert.ok(M.matchArtist('Beyonce', 'Beyoncé'));
+  assert.ok(M.matchTitle('Motley Crue', 'Mötley Crüe'));
+  assert.ok(M.matchTitle('Dont stop believin', "Don't Stop Believin'"));
+  assert.ok(M.matchArtist('S10 en Blof', 'S10 & BLØF'));
+});
