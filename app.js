@@ -239,19 +239,28 @@
   }
 
   /* ---------- pop-up met scoreoverzicht + filters ---------- */
-  const ov = { answers: [], off: new Set() };
+  const ov = { answers: [], off: new Set(), mode: 'abs' };
   function renderOverviewDlg() {
     const sum = S.summarize(ov.answers);
-    $('ovLegend').innerHTML = ['artist', 'title', 'both', 'none'].map((k) =>
+    const kinds = ['artist', 'title', 'both', 'none'], visible = kinds.filter((k) => !ov.off.has(k));
+    const single = visible.length === 1 ? visible[0] : null;
+    if (ov.mode === 'rel' && !single) ov.mode = 'abs';   // relatief kan alleen met precies één zichtbare kleur
+    $('ovLegend').innerHTML = kinds.map((k) =>
       '<button type="button" class="tile tap t-' + k + (ov.off.has(k) ? ' off' : '') + '" data-f="' + k + '" aria-pressed="' + (!ov.off.has(k)) + '"><b>' + sum[k] + '</b><span>' + S.OUTCOME_LABEL[k] + '</span></button>').join('');
+    document.querySelectorAll('#ovMode button').forEach((b) => {
+      b.classList.toggle('on', b.dataset.m === ov.mode);
+      if (b.dataset.m === 'rel') { b.disabled = !single; b.title = single ? '' : 'Laat eerst maar één kleur zien'; }
+    });
     const shown = ov.answers.filter((x) => !ov.off.has(S.outcome(x.a, x.t)));
     $('ovCount').textContent = shown.length + ' van ' + ov.answers.length + ' antwoorden';
-    $('ovPlot').innerHTML = shown.length ? plotFor(shown) : '<div class="empty">Geen antwoorden in deze selectie.</div>';
-    const rows = shown.slice(-500).reverse();
-    $('ovList').innerHTML = rowsHtml(rows) + (shown.length > rows.length ? '<li class="hint">Laatste ' + rows.length + ' van ' + shown.length + ' getoond.</li>' : '');
+    $('ovPlot').innerHTML = !shown.length ? '<div class="empty">Geen antwoorden in deze selectie.</div>'
+      : ov.mode === 'rel'
+        ? '<div class="plot">' + S.relativePlotSvg(ov.answers, shown, S.yearRange(state.songs), single, { yearBands: true }) + '</div>' +
+          '<div class="hint ov-note">' + S.esc(S.OUTCOME_LABEL[single]) + ' per jaar, t.o.v. alle gevraagde nummers uit dat jaar</div>'
+        : plotFor(shown);
   }
   function openOverview(answers) {
-    ov.answers = answers; ov.off = new Set();
+    ov.answers = answers; ov.off = new Set(); ov.mode = 'abs';
     renderOverviewDlg();
     const d = $('ovDlg'); if (!d.open) d.showModal();
     d.scrollTop = 0;
@@ -636,6 +645,10 @@
     const b = e.target.closest('button[data-f]'); if (!b) return;
     const k = b.dataset.f; if (ov.off.has(k)) ov.off.delete(k); else ov.off.add(k);
     renderOverviewDlg();
+  });
+  $('ovMode').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-m]'); if (!b || b.disabled) return;
+    ov.mode = b.dataset.m; renderOverviewDlg();
   });
   $('ovClose').addEventListener('click', () => $('ovDlg').close());
   $('ovDlg').addEventListener('click', (e) => { if (e.target === $('ovDlg')) $('ovDlg').close(); });

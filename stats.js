@@ -114,6 +114,23 @@
     return [lo, hi];
   }
 
+  /* Pijl + getal boven elk decennium: hoe goed het jaartal gemiddeld is ingeschat. */
+  function yearBands(answers, yMin, yMax, colW, padX) {
+    const bands = [];
+    for (const [dec, st] of decadeYearStats(answers)) {
+      const lo = Math.max(dec, yMin), hi = Math.min(dec + 9, yMax);
+      if (lo > hi) continue;
+      // ← gemiddeld te vroeg geschat, → te laat (richting van het gemiddelde verschil); • gemiddeld (vrijwel) precies goed
+      const dot = st.abs < 0.5;
+      const arrow = dot ? '•' : st.mean >= 0 ? '→' : '←';
+      const lean = Math.abs(st.mean) < 0.5 ? 'neigt naar ' : 'meestal ';
+      const how = dot ? 'gemiddeld (vrijwel) precies goed' : 'gemiddeld ' + fmtNum(st.abs) + ' jaar ernaast, ' + lean + (arrow === '→' ? 'te laat' : 'te vroeg');
+      bands.push({ x: padX + ((lo + hi) / 2 - yMin + 0.5) * colW, text: dot && st.abs === 0 ? '•' : arrow + fmtNum(st.abs),
+        title: dec + 's: ' + how + ' (' + st.n + (st.n === 1 ? ' jaartal)' : ' jaartallen)') });
+    }
+    return bands;
+  }
+
   /* Puntenwolk per jaartal: elke dot stapelt boven zijn jaartal, nieuwste bovenop. */
   function layoutPlot(answers, range, opts) {
     opts = opts || {};
@@ -139,21 +156,8 @@
         });
       });
     }
-    let strip = 0; const bands = [];
-    if (opts.yearBands) {
-      for (const [dec, st] of decadeYearStats(answers)) {
-        const lo = Math.max(dec, yMin), hi = Math.min(dec + 9, yMax);
-        if (lo > hi) continue;
-        // ← gemiddeld te vroeg geschat, → te laat (richting van het gemiddelde verschil); • gemiddeld (vrijwel) precies goed
-        const dot = st.abs < 0.5;
-        const arrow = dot ? '•' : st.mean >= 0 ? '→' : '←';
-        const lean = Math.abs(st.mean) < 0.5 ? 'neigt naar ' : 'meestal ';
-        const how = dot ? 'gemiddeld (vrijwel) precies goed' : 'gemiddeld ' + fmtNum(st.abs) + ' jaar ernaast, ' + lean + (arrow === '→' ? 'te laat' : 'te vroeg');
-        bands.push({ x: padX + ((lo + hi) / 2 - yMin + 0.5) * colW, text: dot && st.abs === 0 ? '•' : arrow + fmtNum(st.abs),
-          title: dec + 's: ' + how + ' (' + st.n + (st.n === 1 ? ' jaartal)' : ' jaartallen)') });
-      }
-      if (bands.length) strip = 12;
-    }
+    let strip = 0, bands = [];
+    if (opts.yearBands) { bands = yearBands(answers, yMin, yMax, colW, padX); if (bands.length) strip = 12; }
     const ticks = [];
     for (let yr = Math.ceil(yMin / 10) * 10; yr <= yMax; yr += 10) ticks.push({ x: padX + (yr - yMin + 0.5) * colW, label: String(yr) });
     return { width: W, height: H + strip, dots: dots.map((dt) => (dt.y += strip, dt)), ticks: ticks, axisY: H - axisH + 2 + strip, bands: bands };
@@ -181,7 +185,46 @@
     return out + '</svg>';
   }
 
+  /* Relatief: per jaar het aandeel antwoorden van één categorie t.o.v. alle gevraagde nummers van dat jaar. */
+  function relativeByYear(all, shown) {
+    const m = new Map();
+    for (const a of all) { const o = m.get(a.y) || { n: 0, k: 0 }; o.n++; m.set(a.y, o); }
+    for (const a of shown) { const o = m.get(a.y); if (o) o.k++; }
+    for (const o of m.values()) o.pct = pct(o.k, o.n);
+    return m;
+  }
+
+  function relativePlotSvg(all, shown, range, kind, opts) {
+    opts = opts || {};
+    const W = opts.width || 360, padX = 8, axisH = 18, topPad = 8, plotH = 100;
+    const yMin = range[0], yMax = range[1], colW = (W - 2 * padX) / (yMax - yMin + 1);
+    const bands = opts.yearBands ? yearBands(shown, yMin, yMax, colW, padX) : [];
+    const strip = bands.length ? 12 : 0, base = strip + topPad + plotH, H = base + axisH;
+    const label = OUTCOME_LABEL[kind] || kind;
+    let out = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Aandeel per jaartal: ' + esc(label) + '">';
+    for (const g of [50, 100]) {
+      const y = base - (g / 100) * plotH;
+      out += '<line class="grid" x1="' + padX + '" x2="' + (W - padX) + '" y1="' + y + '" y2="' + y + '"/><text class="gl" x="' + padX + '" y="' + (y - 2) + '">' + g + '%</text>';
+    }
+    out += '<line class="axis" x1="4" x2="' + (W - 4) + '" y1="' + (base + 2) + '" y2="' + (base + 2) + '"/>';
+    for (let yr = Math.ceil(yMin / 10) * 10; yr <= yMax; yr += 10) {
+      const x = padX + (yr - yMin + 0.5) * colW;
+      out += '<line class="tick" x1="' + x.toFixed(1) + '" x2="' + x.toFixed(1) + '" y1="' + (base + 2) + '" y2="' + (base + 5) + '"/>' +
+        '<text class="tl" x="' + x.toFixed(1) + '" y="' + (base + 14) + '" text-anchor="middle">' + yr + '</text>';
+    }
+    for (const b of bands) out += '<text class="yb" x="' + b.x.toFixed(1) + '" y="9" text-anchor="middle"><title>' + esc(b.title) + '</title>' + b.text + '</text>';
+    const w = Math.max(1.2, colW * 0.78);
+    for (const [year, o] of relativeByYear(all, shown)) {
+      const x = padX + (year - yMin + 0.5) * colW, h = (o.pct / 100) * plotH;
+      const tip = '<title>' + year + ': ' + o.k + ' van ' + o.n + ' ' + esc(label.toLowerCase()) + ' (' + o.pct + '%)</title>';
+      if (h > 0) out += '<rect class="bar bar-' + kind + '" x="' + (x - w / 2).toFixed(1) + '" y="' + (base - h).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="1">' + tip + '</rect>';
+      else out += '<circle class="zero" cx="' + x.toFixed(1) + '" cy="' + (base - 1) + '" r="1.1">' + tip + '</circle>';
+    }
+    return out + '</svg>';
+  }
+
   return {
+    relativeByYear: relativeByYear, relativePlotSvg: relativePlotSvg,
     OUTCOME_LABEL: OUTCOME_LABEL, outcome: outcome, decadeOf: decadeOf, pct: pct, summarize: summarize,
     options: options, filterSongs: filterSongs, roundLabel: roundLabel, yearRange: yearRange,
     layoutPlot: layoutPlot, plotSvg: plotSvg, decadeYearStats: decadeYearStats, esc: esc, weakSets: weakSets

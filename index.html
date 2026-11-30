@@ -181,8 +181,11 @@
     <div class="ov-head"><h2>Scoreoverzicht</h2><button id="ovClose" class="ghost small" type="button" aria-label="Sluiten">✕</button></div>
     <div id="ovLegend" class="tiles" role="group" aria-label="Filter op categorie"></div>
     <div class="hint">Tik op een kleur om die categorie te tonen of te verbergen. <span id="ovCount"></span></div>
+    <div class="seg small ov-mode" id="ovMode" role="group" aria-label="Weergave">
+      <button type="button" data-m="abs" class="on">Absoluut</button>
+      <button type="button" data-m="rel" disabled>Relatief</button>
+    </div>
     <div id="ovPlot"></div>
-    <ul id="ovList" class="alist"></ul>
   </dialog>
 
   <dialog id="swapDlg" class="card dlg">

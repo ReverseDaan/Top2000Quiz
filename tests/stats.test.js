@@ -102,3 +102,13 @@ test('jaartal-inschatting: oudere data (tekst, leeg, onzinwaarden) breekt niets'
   assert.equal(m.size, 1);
   assert.deepEqual(m.get(1970), { n: 1, mean: 3, abs: 3 });
 });
+
+test('relatief: aandeel per jaar t.o.v. alle gevraagde nummers van dat jaar', () => {
+  const all = [{ y: 1975, a: 1, t: 1 }, { y: 1975, a: 0, t: 0 }, { y: 1975, a: 1, t: 1 }, { y: 1980, a: 0, t: 0 }];
+  const shown = all.filter((x) => S.outcome(x.a, x.t) === 'both');
+  const m = S.relativeByYear(all, shown);
+  assert.deepEqual(m.get(1975), { n: 3, k: 2, pct: 67 });
+  assert.deepEqual(m.get(1980), { n: 1, k: 0, pct: 0 });
+  const svg = S.relativePlotSvg(all, shown, [1950, 2025], 'both', {});
+  assert.match(svg, /bar-both/); assert.match(svg, /2 van 3/);
+});
