@@ -139,11 +139,17 @@
     const colW = (W - 2 * padX) / nYears;
     const stacks = new Map();
     for (const a of answers) { const k = a.y; if (!stacks.has(k)) stacks.set(k, []); stacks.get(k).push(a); }
+    // Totaaloverzicht: gesorteerd op kleur (groen onderaan, dan blauw, oranje, rood bovenaan), oudste eerst binnen een kleur
+    if (opts.sortByColor) {
+      const rank = { both: 0, artist: 1, title: 2, none: 3 };
+      for (const arr of stacks.values()) arr.sort((p, q) => (rank[outcome(p.a, p.t)] - rank[outcome(q.a, q.t)]) || ((p.ts || 0) - (q.ts || 0)));
+    }
     let maxStack = 1;
     for (const arr of stacks.values()) if (arr.length > maxStack) maxStack = arr.length;
     let d = Math.min(colW * 0.92, 12);
     const room = maxH - axisH - topPad;
-    if (maxStack * d > room) d = room / maxStack;
+    // opts.grow: de stippen houden hun formaat en de grafiek wordt zo hoog als nodig is
+    if (!opts.grow && maxStack * d > room) d = room / maxStack;
     let H = Math.max(minH, Math.ceil(maxStack * d + axisH + topPad + 4));
     const dots = [];
     for (const [year, arr] of stacks) {

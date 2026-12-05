@@ -112,3 +112,15 @@ test('relatief: aandeel per jaar t.o.v. alle gevraagde nummers van dat jaar', ()
   const svg = S.relativePlotSvg(all, shown, [1950, 2025], 'both', {});
   assert.match(svg, /bar-both/); assert.match(svg, /2 van 3/);
 });
+
+test('totaaloverzicht: gesorteerd op kleur en de grafiek groeit mee', () => {
+  const mk = (n, a, t, ts) => Array.from({ length: n }, (_, i) => ({ y: 1975, a, t, ts: ts + i }));
+  const all = [].concat(mk(5, 0, 0, 100), mk(5, 1, 1, 200), mk(5, 1, 0, 300), mk(5, 0, 1, 400));
+  const L = S.layoutPlot(all, [1950, 2025], { sortByColor: true });
+  const cls = L.dots.slice().sort((p, q) => q.y - p.y).map((d) => d.cls);   // van onder naar boven
+  assert.deepEqual([...new Set(cls)], ['both', 'artist', 'title', 'none']);
+  const many = Array.from({ length: 300 }, (_, i) => ({ y: 1975, a: 1, t: 1, ts: i }));
+  const capped = S.layoutPlot(many, [1950, 2025], {}), grown = S.layoutPlot(many, [1950, 2025], { grow: true });
+  assert.ok(grown.height > capped.height);
+  assert.ok(grown.dots[0].r >= capped.dots[0].r);
+});

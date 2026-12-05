@@ -211,8 +211,8 @@
         '<span class="g">jouw antwoord: ' + S.esc(mine) + '</span></li>';
     }).join('');
   }
-  const plotFor = (answers, lastId) => '<div class="plot">' + S.plotSvg(answers, S.yearRange(state.songs), {
-    lastId: lastId, yearBands: true, labelOf: (a) => titleOf(a.p) + ' – ' + artistOf(a.p) + ' (' + a.y + ')'
+  const plotFor = (answers, lastId, total) => '<div class="plot">' + S.plotSvg(answers, S.yearRange(state.songs), {
+    lastId: lastId, yearBands: true, sortByColor: !!total, grow: !!total, labelOf: (a) => titleOf(a.p) + ' – ' + artistOf(a.p) + ' (' + a.y + ')'
   }) + '</div>';
 
   // Per overzicht onthouden we de antwoorden, zodat een tik erop ze in een pop-up kan tonen.
@@ -232,7 +232,7 @@
     const key = 'o' + (++ovSeq); ovStore.set(key, answers);
     if (ovStore.size > 24) ovStore.delete(ovStore.keys().next().value);
     html += '<div class="ovtap" data-ov="' + key + '" role="button" tabindex="0" aria-label="Open het volledige scoreoverzicht">' +
-      plotFor(answers, opts.lastId) + '<div class="hint ov-hint">Tik op het overzicht voor details en filters</div></div>';
+      plotFor(answers, opts.lastId, opts.total) + '<div class="hint ov-hint">Tik op het overzicht voor details en filters</div></div>';
     html += '<ul class="alist">' + rowsHtml(answers.slice(-100).reverse()) + '</ul>';
     if (answers.length > 100) html += '<div class="hint">Laatste 100 van ' + answers.length + ' antwoorden getoond.</div>';
     return html;
@@ -257,7 +257,7 @@
       : ov.mode === 'rel'
         ? '<div class="plot">' + S.relativePlotSvg(ov.answers, shown, S.yearRange(state.songs), single, { yearBands: true }) + '</div>' +
           '<div class="hint ov-note">' + S.esc(S.OUTCOME_LABEL[single]) + ' per jaar, t.o.v. alle gevraagde nummers uit dat jaar</div>'
-        : plotFor(shown);
+        : plotFor(shown, null, true);
   }
   function openOverview(answers) {
     ov.answers = answers; ov.off = new Set(); ov.mode = 'abs';
@@ -271,7 +271,7 @@
   function renderLive() {
     const c = state.current;
     const list = state.scope === 'all' ? state.answers : (c ? roundAnswers(c.id) : []);
-    $('liveOverview').innerHTML = overviewHtml(list, { lastId: state.lastId });
+    $('liveOverview').innerHTML = overviewHtml(list, { lastId: state.lastId, total: state.scope === 'all' });
     document.querySelectorAll('#scopeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.scope === state.scope));
     if (c) $('roundCount').textContent = Math.min(c.idx + (state.phase === 'guessing' ? 1 : 0), c.order.length) + ' van ' + c.order.length + ' nummers';
   }
@@ -341,7 +341,7 @@
       $('homeOverview').innerHTML = overviewHtml(roundAnswers(r.id), { tap: true });
     } else {
       $('homeScopeLabel').textContent = 'Alle antwoorden bij elkaar';
-      $('homeOverview').innerHTML = overviewHtml(state.answers, { tap: true });
+      $('homeOverview').innerHTML = overviewHtml(state.answers, { tap: true, total: true });
     }
   }
 
@@ -490,7 +490,7 @@
 
   function renderResults() {
     const list = state.resScope === 'total' ? state.answers : roundAnswers(state.resultId);
-    $('resultsOverview').innerHTML = overviewHtml(list, {});
+    $('resultsOverview').innerHTML = overviewHtml(list, { total: state.resScope === 'total' });
     document.querySelectorAll('#resScopeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.rscope === state.resScope));
     $('resultsLabel').textContent = state.resScope === 'total' ? 'Al je antwoorden bij elkaar' : state.resultNote;
   }
@@ -566,7 +566,7 @@
         if (!rd) { label.textContent = 'Nog geen ronde gespeeld.'; over.innerHTML = overviewHtml([], {}); return; }
         label.textContent = rd.label + ' · ' + fmtDate(rd.start) + (rd.end ? '' : ' (bezig)');
         over.innerHTML = overviewHtml(answers.filter((x) => x.r === rd.id), {});
-      } else { label.textContent = 'Alle antwoorden bij elkaar'; over.innerHTML = overviewHtml(answers, {}); }
+      } else { label.textContent = 'Alle antwoorden bij elkaar'; over.innerHTML = overviewHtml(answers, { total: true }); }
     };
     head.addEventListener('click', async () => {
       const open = body.hidden;
