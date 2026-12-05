@@ -59,7 +59,7 @@
     if (state.sync && state.user) {
       clearTimeout(pushTimer);
       pushTimer = setTimeout(() => {
-        state.sync.pushState({ settings: state.settings, rounds: state.rounds, current: curOut(), main: state.main || null, stateUpdated: state.stateUpdated, profile: { name: state.user.displayName || '', email: state.user.email || '' } }).catch(() => {});
+        state.sync.pushState({ settings: state.settings, rounds: state.rounds, current: curOut(), main: state.main || null, stateUpdated: state.stateUpdated, profile: { name: state.user.displayName || '', first: firstWord(state.user.email) } }).catch(() => {});
       }, 1500);
     }
   }
@@ -526,6 +526,12 @@
 
   /* ---------- beheerder: overzicht van deelnemers ---------- */
   const ad = { rows: [] };
+  // Eerste woord uit een e-mailadres (praktisch de voornaam): "anna.de.vries@x.nl" -> "Anna"
+  function firstWord(email) {
+    const m = String(email || '').split('@')[0].match(/\p{L}+/u);
+    return m ? m[0].charAt(0).toUpperCase() + m[0].slice(1).toLowerCase() : '';
+  }
+  const personName = (r) => r.name || r.first || firstWord(r.email) || 'Naamloos (' + r.uid.slice(0, 6) + ')';
   const fmtDate = (t) => t ? new Date(t).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' }) : 'onbekend';
 
   function setAdmin(on) {
@@ -553,20 +559,21 @@
     if (!rows.length || !window.T2KXlsx) return;
     const old = btn.textContent; btn.disabled = true;
     const fmt = (t) => { const d = new Date(t); const p = (n) => String(n).padStart(2, '0'); return t ? d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) : ''; };
-    const people = [['Naam', 'E-mail', 'Antwoorden', 'Artiest goed %', 'Titel goed %', 'Beide goed', 'Alleen artiest goed', 'Alleen titel goed', 'Beide fout', 'Punten', 'Jaartal ingevuld', 'Jaartal goed', 'Laatst actief']];
-    const detail = [['Naam', 'Datum', 'Nr in lijst', 'Titel', 'Artiest', 'Jaar', 'Artiest goed', 'Titel goed', 'Uitkomst', 'Antwoord artiest', 'Antwoord titel', 'Antwoord jaar', 'Punten', 'Ronde']];
+    const people = [['Naam', 'Voornaam', 'Antwoorden', 'Artiest goed %', 'Titel goed %', 'Beide goed', 'Alleen artiest goed', 'Alleen titel goed', 'Beide fout', 'Punten', 'Jaartal ingevuld', 'Jaartal goed', 'Laatst actief']];
+    // Eén groot overzicht: per beantwoorde vraag de deelnemer, het gegeven antwoord en of het goed was (artiest, titel en jaar los)
+    const detail = [['Naam', 'Antwoord artiest', 'Artiest goed', 'Antwoord titel', 'Titel goed', 'Antwoord jaar', 'Jaar goed', 'Juiste artiest', 'Juiste titel', 'Jaar', 'Nr in lijst', 'Punten', 'Datum', 'Ronde']];
     try {
       for (let i = 0; i < rows.length; i++) {
         btn.textContent = 'Laden ' + (i + 1) + ' van ' + rows.length + '…';
-        const r = rows[i], name = r.name || 'Naamloos (' + r.uid.slice(0, 6) + ')';
+        const r = rows[i], name = personName(r);
         const d = await state.sync.loadUser(r.uid), sum = S.summarize(d.answers);
-        people.push([name, r.email, sum.n, sum.artistPct, sum.titlePct, sum.both, sum.artist, sum.title, sum.none, sum.points, sum.yearGiven, sum.yearOk, fmt(r.updated)]);
-        d.answers.forEach((x) => detail.push([name, fmt(x.ts), x.p, titleOf(x.p), artistOf(x.p), x.y, x.a ? 'ja' : 'nee', x.t ? 'ja' : 'nee',
-          S.OUTCOME_LABEL[S.outcome(x.a, x.t)], x.ag || '', x.tg || '', x.yg || '', x.pt || 0, x.r || '']));
+        people.push([name, r.first || firstWord(r.email), sum.n, sum.artistPct, sum.titlePct, sum.both, sum.artist, sum.title, sum.none, sum.points, sum.yearGiven, sum.yearOk, fmt(r.updated)]);
+        d.answers.forEach((x) => detail.push([name, x.ag || '', x.a ? 'goed' : 'fout', x.tg || '', x.t ? 'goed' : 'fout', x.yg || '',
+          x.yo === null || x.yo === undefined ? '' : (x.yo ? 'goed' : 'fout'), artistOf(x.p), titleOf(x.p), x.y, x.p, x.pt || 0, fmt(x.ts), x.r || '']));
       }
       const bytes = window.T2KXlsx.build([
-        { name: 'Deelnemers', rows: people, widths: [24, 28, 12, 14, 12, 11, 18, 16, 11, 8, 15, 12, 17] },
-        { name: 'Antwoorden', rows: detail, widths: [24, 17, 10, 36, 28, 7, 12, 11, 18, 24, 28, 12, 8, 12] }
+        { name: 'Antwoorden', rows: detail, widths: [18, 26, 12, 30, 11, 12, 10, 26, 34, 7, 10, 8, 17, 12] },
+        { name: 'Deelnemers', rows: people, widths: [20, 14, 12, 14, 12, 11, 18, 16, 11, 8, 15, 12, 17] }
       ]);
       const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
       const link = document.createElement('a'); link.href = URL.createObjectURL(blob);
@@ -580,7 +587,7 @@
   function userCard(r) {
     const me = state.user && r.uid === state.user.uid ? ' (jij)' : '';
     const el = document.createElement('div'); el.className = 'ucard';
-    el.innerHTML = '<button type="button" class="uhead" aria-expanded="false"><span class="uname">' + S.esc((r.name || 'Naamloos (' + r.uid.slice(0, 6) + ')') + me) +
+    el.innerHTML = '<button type="button" class="uhead" aria-expanded="false"><span class="uname">' + S.esc(personName(r) + me) +
       '</span><small>' + (r.count === null ? '' : r.count + ' antwoorden · ') + 'laatst actief ' + fmtDate(r.updated) + '</small><i class="chev" aria-hidden="true">▾</i></button>' +
       '<div class="ubody" hidden><div class="card-head"><span class="ulabel hint"></span>' +
       '<div class="seg small" role="group" aria-label="Weergave"><button type="button" data-uscope="total" class="on">Totaal</button><button type="button" data-uscope="last">Laatste ronde</button></div></div>' +

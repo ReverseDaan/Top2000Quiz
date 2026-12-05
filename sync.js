@@ -41,7 +41,7 @@ export async function init(cfg, hooks) {
     async listUsers() {
       const snap = await getDocs(collection(db, 'users'));
       const rows = [];
-      snap.forEach((d) => { const v = d.data() || {}; rows.push({ uid: d.id, name: (v.profile && (v.profile.name || v.profile.email)) || '', email: (v.profile && v.profile.email) || '', updated: v.stateUpdated || 0 }); });
+      snap.forEach((d) => { const v = d.data() || {}; const pf = v.profile || {}; rows.push({ uid: d.id, name: pf.name || '', first: pf.first || '', email: pf.email || '', updated: v.stateUpdated || 0 }); });
       await Promise.all(rows.map(async (r) => {
         try { r.count = (await getCountFromServer(collection(db, 'users', r.uid, 'answers'))).data().count; } catch (e) { r.count = null; }
       }));
