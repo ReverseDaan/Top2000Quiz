@@ -525,6 +525,7 @@
   }
 
   /* ---------- beheerder: overzicht van deelnemers ---------- */
+  const ad = { rows: [] };
   const fmtDate = (t) => t ? new Date(t).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' }) : 'onbekend';
 
   function setAdmin(on) {
@@ -539,10 +540,41 @@
     show('usersView');
     const list = $('usersList'); list.innerHTML = ''; $('usersHint').textContent = 'Laden…';
     try {
-      const rows = await state.sync.listUsers();
+      const rows = await state.sync.listUsers(); ad.rows = rows;
+      $('exportBtn').hidden = !rows.length;
       $('usersHint').textContent = rows.length ? rows.length + ' deelnemers. Tik op een naam om uit of in te klappen.' : 'Nog geen deelnemers.';
       rows.forEach((r) => list.appendChild(userCard(r)));
     } catch (e) { $('usersHint').textContent = 'Laden mislukt: ' + (e && e.message ? e.message : e); }
+  }
+
+  /* Export: alle deelnemers + al hun antwoorden naar één Excel-bestand */
+  async function exportXlsx() {
+    const btn = $('exportBtn'), rows = ad.rows || [];
+    if (!rows.length || !window.T2KXlsx) return;
+    const old = btn.textContent; btn.disabled = true;
+    const fmt = (t) => { const d = new Date(t); const p = (n) => String(n).padStart(2, '0'); return t ? d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) : ''; };
+    const people = [['Naam', 'E-mail', 'Antwoorden', 'Artiest goed %', 'Titel goed %', 'Beide goed', 'Alleen artiest goed', 'Alleen titel goed', 'Beide fout', 'Punten', 'Jaartal ingevuld', 'Jaartal goed', 'Laatst actief']];
+    const detail = [['Naam', 'Datum', 'Nr in lijst', 'Titel', 'Artiest', 'Jaar', 'Artiest goed', 'Titel goed', 'Uitkomst', 'Antwoord artiest', 'Antwoord titel', 'Antwoord jaar', 'Punten', 'Ronde']];
+    try {
+      for (let i = 0; i < rows.length; i++) {
+        btn.textContent = 'Laden ' + (i + 1) + ' van ' + rows.length + '…';
+        const r = rows[i], name = r.name || 'Naamloos (' + r.uid.slice(0, 6) + ')';
+        const d = await state.sync.loadUser(r.uid), sum = S.summarize(d.answers);
+        people.push([name, r.email, sum.n, sum.artistPct, sum.titlePct, sum.both, sum.artist, sum.title, sum.none, sum.points, sum.yearGiven, sum.yearOk, fmt(r.updated)]);
+        d.answers.forEach((x) => detail.push([name, fmt(x.ts), x.p, titleOf(x.p), artistOf(x.p), x.y, x.a ? 'ja' : 'nee', x.t ? 'ja' : 'nee',
+          S.OUTCOME_LABEL[S.outcome(x.a, x.t)], x.ag || '', x.tg || '', x.yg || '', x.pt || 0, x.r || '']));
+      }
+      const bytes = window.T2KXlsx.build([
+        { name: 'Deelnemers', rows: people, widths: [24, 28, 12, 14, 12, 11, 18, 16, 11, 8, 15, 12, 17] },
+        { name: 'Antwoorden', rows: detail, widths: [24, 17, 10, 36, 28, 7, 12, 11, 18, 24, 28, 12, 8, 12] }
+      ]);
+      const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      const link = document.createElement('a'); link.href = URL.createObjectURL(blob);
+      link.download = 'top2000-deelnemers-' + new Date().toISOString().slice(0, 10) + '.xlsx';
+      document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+      btn.textContent = 'Klaar ✓';
+    } catch (e) { btn.textContent = 'Export mislukt'; if (window.console) console.error(e); }
+    setTimeout(() => { btn.textContent = old; btn.disabled = false; }, 2500);
   }
 
   function userCard(r) {
@@ -584,6 +616,7 @@
     return el;
   }
 
+  $('exportBtn').addEventListener('click', exportXlsx);
   $('menuBtn').addEventListener('click', (e) => {
     e.stopPropagation();
     const m = $('menuList'); m.hidden = !m.hidden; $('menuBtn').setAttribute('aria-expanded', String(!m.hidden));
