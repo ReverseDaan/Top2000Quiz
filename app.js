@@ -537,8 +537,8 @@
 
   function setAdmin(on) {
     state.isAdmin = !!on;
-    $('menuBtn').hidden = !on; $('menuList').hidden = true;
-    if (!on && (!$('usersView').hidden || !$('teamView').hidden)) goHome();
+    $('menuUsers').hidden = !on; $('menuList').hidden = true;
+    if (!on && !$('usersView').hidden) goHome();
   }
 
   async function openUsers() {
@@ -599,6 +599,7 @@
     if (state.phase === 'loading' || state.phase === 'guessing') state.phase = 'idle';
     show('teamView');
     const hint = $('teamHint'); $('teamBody').hidden = true; hint.textContent = 'Laden…';
+    if (!state.sync || !state.user) { hint.textContent = 'Log eerst in om het team te zien.'; return; }
     try {
       if (!ad.rows.length) ad.rows = await state.sync.listUsers();
       const found = [], missing = [];
@@ -613,7 +614,7 @@
       hint.textContent = 'Beste score van ' + found.length + ' spelers samengevoegd (' + tm.parts.join(', ') + ' antwoorden).' +
         (missing.length ? ' Niet gevonden: ' + missing.join(', ') + '.' : '');
       $('teamBody').hidden = false; renderTeam();
-    } catch (e) { hint.textContent = 'Laden mislukt: ' + (e && e.message ? e.message : e); }
+    } catch (e) { hint.textContent = e && e.code === 'permission-denied' ? 'Geen toegang tot de teamgegevens. De Firestore-regels staan het lezen door ingelogde spelers nog niet toe (zie README).' : 'Laden mislukt: ' + (e && e.message ? e.message : e); }
   }
 
   function renderTeam() {

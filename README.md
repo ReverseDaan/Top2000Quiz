@@ -42,6 +42,8 @@ Alleen het account met het e-mailadres in `isAdmin()` (Firestore-regels hierbove
 
 ## Team (beheerder)
 
-Menu ☰ → **Team** toont de beste score van een vast team (`TEAM` in `app.js`, gevonden op voornaam), met overzicht per jaar, genre en decennium, filters op uitkomst en de weergaven Aandeel / Aantal / Dekking.
+Menu ☰ → **Team** (zichtbaar voor iedereen, ingelogd) toont de beste score van een vast team (`TEAM` in `app.js`, gevonden op voornaam), met overzicht per jaar, genre en decennium, filters op uitkomst en de weergaven Aandeel / Aantal / Dekking.
 
 Voorstel voor een dynamische teamsamenstelling (nog niet gebouwd): per speler en per bak (genre/periode/taal) de kans op "beide goed" schatten met een voorzichtige correctie voor weinig data (bijv. (goed + 2)/(gevraagd + 4)), en daarna het vijftal kiezen dat samen de meeste nummers dekt (greedy: voeg telkens de speler toe die de meeste nog niet gedekte nummers oplevert; daarna wisselen tot er niets meer verbetert).
+
+Omdat iedereen Team opent, moet elke ingelogde speler de gegevens van anderen kunnen lezen. Zet daarvoor in de Firestore-regels `allow read: if request.auth != null;` in plaats van de regel met `isAdmin()` (schrijven blijft alleen voor jezelf). Let op: dan kan elke ingelogde speler alle antwoorden lezen.
