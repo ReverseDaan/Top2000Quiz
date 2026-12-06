@@ -229,7 +229,67 @@
     return out + '</svg>';
   }
 
+
+  /* ---------- team: beste versie per nummer ---------- */
+  // Spelen we samen, dan telt per nummer het beste dat iemand ooit liet zien:
+  // artiest goed als íemand de artiest goed had, titel idem, jaar goed als íemand het jaar goed had.
+  function mergeBest(lists) {
+    const m = new Map();
+    for (const list of lists) for (const a of list || []) {
+      const o = m.get(a.p);
+      if (!o) { m.set(a.p, Object.assign({}, a, { a: !!a.a, t: !!a.t })); continue; }
+      o.a = o.a || !!a.a; o.t = o.t || !!a.t;
+      if (o.yo !== true && (a.yo === true || (a.yo === false && (o.yo === null || o.yo === undefined)))) { o.yo = a.yo; o.yg = a.yg; }
+      o.pt = Math.max(o.pt || 0, a.pt || 0);
+      if ((a.ts || 0) > (o.ts || 0)) o.ts = a.ts;
+    }
+    return Array.from(m.values()).sort((x, y) => (x.ts || 0) - (y.ts || 0));
+  }
+
+  /* Per groep (genre, decennium, ...) de score van de samengevoegde antwoorden; ook hoeveel van de groep nog niet gespeeld is. */
+  function groupStats(merged, songs, keyOf) {
+    const g = new Map(), byP = new Map(merged.map((a) => [a.p, a]));
+    for (const s of songs) {
+      const k = keyOf(s); if (k === null || k === undefined || k === '') continue;
+      const o = g.get(k) || { key: k, total: 0, n: 0, artist: 0, title: 0, both: 0, none: 0 };
+      o.total++;
+      const a = byP.get(s.p);
+      if (a) { o.n++; o[outcome(a.a, a.t)]++; }
+      g.set(k, o);
+    }
+    return Array.from(g.values()).map((o) => Object.assign(o, { open: o.total - o.n, bothPct: pct(o.both, o.n), covPct: pct(o.n, o.total) }));
+  }
+
+  const GROUP_COLORS = ['both', 'artist', 'title', 'none'];
+  /* HTML-staafjes. off = verborgen uitkomsten ('open' = nog niet gespeeld).
+     mode: 'share' (aandeel van gespeeld), 'count' (aantallen), 'cover' (aandeel van alle nummers in de groep, incl. niet gespeeld).
+     sort: 'weak' (laagste aandeel 'beide goed' eerst), 'size' (grootste eerst), 'label'. */
+  function groupBarsHtml(groups, opts) {
+    opts = opts || {};
+    const off = opts.off || new Set(), mode = opts.mode || 'share', minN = opts.minN || 5;
+    const kinds = GROUP_COLORS.filter((k) => !off.has(k)).concat(mode === 'cover' && !off.has('open') ? ['open'] : []);
+    let rows = groups.filter((o) => (mode === 'cover' ? o.total : o.n) > 0);
+    const seg = (o, k) => k === 'open' ? o.open : o[k];
+    const shown = (o) => kinds.reduce((n, k) => n + seg(o, k), 0);
+    if (opts.sort === 'size') rows.sort((a, b) => b.total - a.total);
+    else if (opts.sort === 'label') rows.sort((a, b) => String(a.key).localeCompare(String(b.key), 'nl', { numeric: true }));
+    else rows.sort((a, b) => ((a.n >= minN) === (b.n >= minN) ? a.bothPct - b.bothPct || b.n - a.n : (a.n >= minN ? -1 : 1)));
+    const maxCount = Math.max(1, ...rows.map(shown));
+    return rows.map((o) => {
+      const denom = mode === 'count' ? maxCount : mode === 'cover' ? (o.total || 1) : (shown(o) || 1);
+      const bars = kinds.map((k) => {
+        const v = seg(o, k); if (!v) return '';
+        const w = 100 * v / denom;
+        const share = mode === 'count' ? v : Math.round(100 * v / denom) + '%';
+        return '<i class="gs gs-' + k + '" style="width:' + w.toFixed(2) + '%" title="' + esc(OUTCOME_LABEL[k] || 'Niet gespeeld') + ': ' + v + ' van ' + (mode === 'cover' ? o.total : o.n) + '">' + (w >= 11 ? share : '') + '</i>';
+      }).join('');
+      const thin = o.n < minN ? ' <em>(weinig data)</em>' : '';
+      return '<div class="grow"><div class="gl"><span>' + esc(o.key) + thin + '</span><small>' + o.n + '/' + o.total + ' gespeeld · ' + o.bothPct + '% beide goed</small></div><div class="gbar">' + bars + '</div></div>';
+    }).join('');
+  }
+
   return {
+    mergeBest: mergeBest, groupStats: groupStats, groupBarsHtml: groupBarsHtml,
     relativeByYear: relativeByYear, relativePlotSvg: relativePlotSvg,
     OUTCOME_LABEL: OUTCOME_LABEL, outcome: outcome, decadeOf: decadeOf, pct: pct, summarize: summarize,
     options: options, filterSongs: filterSongs, roundLabel: roundLabel, yearRange: yearRange,

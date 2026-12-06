@@ -39,3 +39,9 @@ service cloud.firestore { match /databases/{db}/documents {
 ## Beheerder: overzicht van deelnemers
 
 Alleen het account met het e-mailadres in `isAdmin()` (Firestore-regels hierboven) mag de voortgang van anderen lezen. De app probeert dat bij het inloggen; lukt het, dan verschijnt linksboven een ☰-menu met **Quiz** en **Deelnemers**. Voor andere gebruikers verandert niets. Het e-mailadres staat alleen in de regels, niet in de app.
+
+## Team (beheerder)
+
+Menu ☰ → **Team** toont de beste score van een vast team (`TEAM` in `app.js`, gevonden op voornaam), met overzicht per jaar, genre en decennium, filters op uitkomst en de weergaven Aandeel / Aantal / Dekking.
+
+Voorstel voor een dynamische teamsamenstelling (nog niet gebouwd): per speler en per bak (genre/periode/taal) de kans op "beide goed" schatten met een voorzichtige correctie voor weinig data (bijv. (goed + 2)/(gevraagd + 4)), en daarna het vijftal kiezen dat samen de meeste nummers dekt (greedy: voeg telkens de speler toe die de meeste nog niet gedekte nummers oplevert; daarna wisselen tot er niets meer verbetert).

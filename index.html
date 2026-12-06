@@ -21,6 +21,7 @@
         <button id="menuBtn" class="ghost small" type="button" hidden aria-haspopup="true" aria-expanded="false" aria-label="Menu">☰</button>
         <div id="menuList" class="popmenu" role="menu" hidden>
           <button type="button" role="menuitem" data-go="quiz">Quiz</button>
+          <button type="button" role="menuitem" data-go="team">Team</button>
           <button type="button" role="menuitem" data-go="users">Deelnemers</button>
         </div>
         <button id="homeBtn" class="ghost small" type="button" hidden aria-label="Terug naar het hoofdmenu">← Menu</button>
@@ -34,6 +35,25 @@
 
     <div id="demoBanner" class="banner" hidden></div>
     <div id="authMsg" class="banner err" role="alert" hidden></div>
+
+    <!-- Team (alleen zichtbaar voor de beheerder) -->
+    <section id="teamView" hidden>
+      <div class="card">
+        <h2>Ons team</h2>
+        <p id="teamHint" class="hint"></p>
+        <div id="teamBody" hidden>
+          <div id="teamOver"></div>
+          <h2 class="sub">Zwakke plekken</h2>
+          <div id="teamLegend" class="tiles"></div>
+          <div class="card-head"><span class="hint">Weergave</span>
+            <div class="seg small" id="teamMode" role="group" aria-label="Weergave"><button type="button" data-m="share" class="on">Aandeel</button><button type="button" data-m="count">Aantal</button><button type="button" data-m="cover">Dekking</button></div></div>
+          <div class="card-head"><span class="hint">Sorteren</span>
+            <div class="seg small" id="teamSort" role="group" aria-label="Sorteren"><button type="button" data-s="weak" class="on">Zwakst eerst</button><button type="button" data-s="size">Grootst</button><button type="button" data-s="label">A–Z</button></div></div>
+          <h3>Per genre</h3><div id="teamGenre" class="gbars"></div>
+          <h3>Per decennium</h3><div id="teamDecade" class="gbars"></div>
+        </div>
+      </div>
+    </section>
 
     <!-- Deelnemers (alleen zichtbaar voor de beheerder) -->
     <section id="usersView" hidden>

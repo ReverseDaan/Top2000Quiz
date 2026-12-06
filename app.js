@@ -233,6 +233,7 @@
     if (ovStore.size > 24) ovStore.delete(ovStore.keys().next().value);
     html += '<div class="ovtap" data-ov="' + key + '" role="button" tabindex="0" aria-label="Open het volledige scoreoverzicht">' +
       plotFor(answers, opts.lastId, opts.total) + '<div class="hint ov-hint">Tik op het overzicht voor details en filters</div></div>';
+    if (opts.noList) return html;
     html += '<ul class="alist">' + rowsHtml(answers.slice(-100).reverse()) + '</ul>';
     if (answers.length > 100) html += '<div class="hint">Laatste 100 van ' + answers.length + ' antwoorden getoond.</div>';
     return html;
@@ -346,7 +347,7 @@
   }
 
   function show(view) {
-    ['homeView', 'quizView', 'resultsView', 'usersView'].forEach((v) => { $(v).hidden = v !== view; });
+    ['homeView', 'quizView', 'resultsView', 'usersView', 'teamView'].forEach((v) => { $(v).hidden = v !== view; });
     $('homeBtn').hidden = view === 'homeView';
     document.body.classList.toggle('sub', view !== 'homeView');
     window.scrollTo(0, 0);
@@ -537,7 +538,7 @@
   function setAdmin(on) {
     state.isAdmin = !!on;
     $('menuBtn').hidden = !on; $('menuList').hidden = true;
-    if (!on && !$('usersView').hidden) goHome();
+    if (!on && (!$('usersView').hidden || !$('teamView').hidden)) goHome();
   }
 
   async function openUsers() {
@@ -584,6 +585,50 @@
     setTimeout(() => { btn.textContent = old; btn.disabled = false; }, 2500);
   }
 
+
+  /* ---------- beheerder: ons team (beste score samengevoegd) ---------- */
+  // Voorlopig vast: zoeken op voornaam (zoals in de export). Later dynamisch, zie README.
+  const TEAM = ['Ted', 'Patrick', 'Daan', 'Jan', 'Desiree'];
+  const plain = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+  const tm = { merged: [], off: new Set(), mode: 'share', sort: 'weak', loaded: false };
+  const firstOf = (s) => plain(String(s || '').split(/\s+/)[0]);
+  const isMember = (r, n) => [r.first, r.name, firstWord(r.email)].some((x) => firstOf(x) === plain(n));
+
+  async function openTeam() {
+    state.runId++; audio.pause();
+    if (state.phase === 'loading' || state.phase === 'guessing') state.phase = 'idle';
+    show('teamView');
+    const hint = $('teamHint'); $('teamBody').hidden = true; hint.textContent = 'Laden…';
+    try {
+      if (!ad.rows.length) ad.rows = await state.sync.listUsers();
+      const found = [], missing = [];
+      TEAM.forEach((n) => { const r = ad.rows.find((x) => isMember(x, n)); (r ? found : missing).push(r || n); });
+      const lists = [];
+      for (let i = 0; i < found.length; i++) {
+        hint.textContent = 'Laden ' + (i + 1) + ' van ' + found.length + '…';
+        lists.push((await state.sync.loadUser(found[i].uid)).answers);
+      }
+      tm.merged = S.mergeBest(lists); tm.loaded = true;
+      tm.parts = found.map((r, i) => personName(r) + ' ' + lists[i].length);
+      hint.textContent = 'Beste score van ' + found.length + ' spelers samengevoegd (' + tm.parts.join(', ') + ' antwoorden).' +
+        (missing.length ? ' Niet gevonden: ' + missing.join(', ') + '.' : '');
+      $('teamBody').hidden = false; renderTeam();
+    } catch (e) { hint.textContent = 'Laden mislukt: ' + (e && e.message ? e.message : e); }
+  }
+
+  function renderTeam() {
+    $('teamOver').innerHTML = overviewHtml(tm.merged, { total: true, noList: true });
+    const sum = S.summarize(tm.merged), cover = tm.mode === 'cover';
+    const kinds = ['both', 'artist', 'title', 'none'];
+    $('teamLegend').innerHTML = kinds.map((k) => '<button type="button" class="tile tap t-' + k + (tm.off.has(k) ? ' off' : '') + '" data-f="' + k + '" aria-pressed="' + (!tm.off.has(k)) + '"><b>' + sum[k] + '</b><span>' + S.OUTCOME_LABEL[k] + '</span></button>').join('') +
+      (cover ? '<button type="button" class="tile tap t-open' + (tm.off.has('open') ? ' off' : '') + '" data-f="open" aria-pressed="' + (!tm.off.has('open')) + '"><b>' + (state.songs.length - sum.n) + '</b><span>Niet gespeeld</span></button>' : '');
+    document.querySelectorAll('#teamMode button').forEach((b) => b.classList.toggle('on', b.dataset.m === tm.mode));
+    document.querySelectorAll('#teamSort button').forEach((b) => b.classList.toggle('on', b.dataset.s === tm.sort));
+    const o = { off: tm.off, mode: tm.mode, sort: tm.sort };
+    $('teamGenre').innerHTML = S.groupBarsHtml(S.groupStats(tm.merged, state.songs, (s) => s.gn), o) || '<div class="empty">Nog geen data.</div>';
+    $('teamDecade').innerHTML = S.groupBarsHtml(S.groupStats(tm.merged, state.songs, (s) => S.decadeOf(s.y) + 's'), o) || '<div class="empty">Nog geen data.</div>';
+  }
+
   function userCard(r) {
     const me = state.user && r.uid === state.user.uid ? ' (jij)' : '';
     const el = document.createElement('div'); el.className = 'ucard';
@@ -624,6 +669,9 @@
   }
 
   $('exportBtn').addEventListener('click', exportXlsx);
+  $('teamLegend').addEventListener('click', (e) => { const b = e.target.closest('button[data-f]'); if (!b) return; tm.off.has(b.dataset.f) ? tm.off.delete(b.dataset.f) : tm.off.add(b.dataset.f); renderTeam(); });
+  $('teamMode').addEventListener('click', (e) => { const b = e.target.closest('button[data-m]'); if (b) { tm.mode = b.dataset.m; renderTeam(); } });
+  $('teamSort').addEventListener('click', (e) => { const b = e.target.closest('button[data-s]'); if (b) { tm.sort = b.dataset.s; renderTeam(); } });
   $('menuBtn').addEventListener('click', (e) => {
     e.stopPropagation();
     const m = $('menuList'); m.hidden = !m.hidden; $('menuBtn').setAttribute('aria-expanded', String(!m.hidden));
@@ -632,7 +680,7 @@
   $('menuList').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-go]'); if (!b) return;
     $('menuList').hidden = true;
-    if (b.dataset.go === 'users') openUsers(); else goHome();
+    if (b.dataset.go === 'users') openUsers(); else if (b.dataset.go === 'team') openTeam(); else goHome();
   });
   /* ---------- events ---------- */
   $('homeBtn').addEventListener('click', goHome);

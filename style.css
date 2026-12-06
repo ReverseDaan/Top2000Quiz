@@ -240,3 +240,18 @@ html[data-theme="bauhaus"] .next { border-color: #111; box-shadow: 3px 3px 0 #11
 
 #exportBtn { width: 100%; margin: 0 0 10px; }
 #exportBtn[hidden] { display: none; }
+
+/* Team: staafjes per genre/decennium */
+h3 { font: 700 .9rem/1.2 var(--head); margin: 16px 0 6px; text-transform: var(--caps); letter-spacing: var(--track); }
+h2.sub { margin-top: 18px; padding-top: 12px; border-top: var(--bw) solid var(--line); }
+.grow { margin: 7px 0; }
+.gl { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: .9rem; }
+.gl small { color: var(--muted); font-size: .75rem; white-space: nowrap; }
+.gl em { color: var(--muted); font-size: .75rem; font-style: normal; }
+.gbar { display: flex; height: 20px; border-radius: 6px; overflow: hidden; background: color-mix(in srgb, var(--line) 50%, transparent); margin-top: 3px; }
+.gs { display: block; height: 100%; font: 700 .7rem/20px var(--font); font-style: normal; color: #fff; text-align: center; overflow: hidden; }
+.gs-both { background: var(--c-both); } .gs-artist { background: var(--c-artist); } .gs-title { background: var(--c-title); } .gs-none { background: var(--c-none); }
+.gs-open { background: #b9b2a6; color: #3b3b3b; }
+.t-open { background: #b9b2a6; color: #2f2f2f; }
+#teamLegend { grid-template-columns: repeat(auto-fit, minmax(56px, 1fr)); }
+#teamBody .card-head { margin: 8px 0; }
