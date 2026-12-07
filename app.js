@@ -624,11 +624,26 @@
 
   // Wie is er bezig met een lijst van de teampagina? (verloopt na 12 uur of zodra de ronde klaar is)
   async function refreshClaims() {
-    tm.claims = {};
+    tm.claims = {}; tm.claimErr = '';
+    const me = state.user && state.user.uid, now = Date.now(), mine = [];
     try {
-      const me = state.user && state.user.uid, now = Date.now();
-      (await state.sync.listClaims()).forEach((c) => { if (c && c.key && now - (c.ts || 0) < 12 * 3600 * 1000) tm.claims[c.kind + ':' + c.key] = c.uid === me ? 'Jij' : (c.name || '?'); });
-    } catch (e) { /* regels nog niet aangepast: geen markeringen */ }
+      (await state.sync.listClaims()).forEach((c) => {
+        if (!c || !c.key || now - (c.ts || 0) >= 12 * 3600 * 1000) return;
+        tm.claims[c.kind + ':' + c.key] = c.uid === me ? 'Jij' : (c.name || '?');
+        if (c.uid === me) mine.push(c.kind + ':' + c.key);
+      });
+    } catch (e) { tm.claimErr = (e && e.code) || 'fout'; return; }
+    // Loop er een teamlijst die nog niet gemarkeerd is (bijv. gestart vóór de regels of de update)? Dan alsnog markeren.
+    const c = state.current, m = c && /^Team: (.+) \(niet of fout\)$/.exec(c.label || '');
+    if (m && c !== state.main) {
+      const key = m[1], kind = /^\d{4}s$/.test(key) ? 'decade' : 'genre';
+      if (mine.indexOf(kind + ':' + key) < 0) await claimList(kind, key);
+    }
+  }
+  async function claimList(kind, key) {
+    const nm = String(state.user.displayName || '').split(/\s+/)[0] || firstWord(state.user.email);
+    try { await state.sync.setClaim({ id: kind + '_' + key.replace(/[^A-Za-z0-9]+/g, '_'), kind: kind, key: key, name: nm }); tm.claims[kind + ':' + key] = 'Jij'; }
+    catch (e) { tm.claimErr = (e && e.code) || 'fout'; }
   }
   const N0 = (x) => (x > 0 && x < 0.005 ? '<1' : String(Math.round(100 * x)));
   const trow = (name, v, btn, cls) => '<div class="trow' + (cls ? ' ' + cls : '') + '"><span class="nm">' + name + '</span>' + v.map((x) => '<span class="num">' + x + '</span>').join('') + '<span class="act">' + (btn || '') + '</span></div>';
@@ -655,6 +670,8 @@
       [N0(r.rest), N0(r.restA), N0(r.restT), r.tested, N0(r.cov)],
       '<button type="button" class="ghost small ic" data-add="' + S.esc(r.id) + '"' + (full ? ' disabled' : '') + ' aria-label="' + S.esc(r.name) + ' toevoegen">+</button>', sug === r ? 'sug' : '')).join('') : '<div class="empty">Iedereen zit al in het team.</div>';
     const bt = tm.check;
+    $('claimNote').hidden = !tm.claimErr;
+    $('claimNote').textContent = tm.claimErr ? 'Markeringen werken nog niet (' + tm.claimErr + '): Firestore weigert toegang tot de lijst "claims". Publiceer de regels uit de README.' : '';
     $('teamCheck').textContent = bt ? 'Modelcheck op ' + bt.n + ' achtergehouden antwoorden: voorspeld ' + N0(bt.predicted) + '% goed, werkelijk ' + N0(bt.actual) + '% (foutmaat ' + bt.brierModel.toFixed(3).replace('.', ',') + ' tegen ' + bt.brierBase.toFixed(3).replace('.', ',') + ' zonder moeilijkheid).' : 'Nog te weinig antwoorden voor een modelcheck.';
 
     // overzichten van het samengestelde team
@@ -726,9 +743,7 @@
     const claim = { id: kind + '_' + key.replace(/[^A-Za-z0-9]+/g, '_'), kind: kind, key: key };
     startRound(list, 'tile', ['team'], 'Team: ' + key + ' (niet of fout)', { claim: claim });
     if (state.current && state.current.claim && state.current.claim.id === claim.id) {
-      const nm = String(state.user.displayName || '').split(/\s+/)[0] || firstWord(state.user.email);
-      state.sync.setClaim(Object.assign({ name: nm }, claim)).catch(() => {});
-      tm.claims[kind + ':' + key] = 'Jij';
+      claimList(kind, key);
     }
   });
   $('teamAuto').addEventListener('click', () => { tm.sel = S.modelAuto(tm.fit, TEAM_SIZE, MIN_TESTED); renderTeam(); });

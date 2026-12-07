@@ -287,3 +287,5 @@ button.prac { padding: 3px 9px; font-size: .75rem; white-space: nowrap; }
 /* Lijst waar iemand mee bezig is */
 .grow.claimed { position: relative; outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 10px; margin: 12px 3px; }
 .claimtag { position: absolute; right: 6px; top: -11px; background: var(--accent); color: var(--accent-ink); font: 700 .68rem/1 var(--font); padding: 3px 8px; border-radius: 999px; }
+
+.warnnote { color: #b3261e; font-weight: 600; }
