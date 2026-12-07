@@ -255,3 +255,14 @@ h2.sub { margin-top: 18px; padding-top: 12px; border-top: var(--bw) solid var(--
 .t-open { background: #b9b2a6; color: #2f2f2f; }
 #teamLegend { grid-template-columns: repeat(auto-fit, minmax(56px, 1fr)); }
 #teamBody .card-head { margin: 8px 0; }
+
+/* Team: samenstelling */
+h3.flush { margin: 0; }
+.plist { display: flex; flex-direction: column; gap: 8px; }
+.prow { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: var(--bw) solid var(--line); border-radius: var(--radius-s); }
+.prow.sug { border-color: var(--c-both); }
+.prow .pi { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; font-size: .9rem; }
+.prow .pi span { font-size: .82rem; }
+.prow .pi small, .prow .pi em { color: var(--muted); font-size: .75rem; font-style: normal; }
+.prow .pn { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: .8rem; flex: none; }
+.badge { background: var(--c-both); color: #fff !important; padding: 1px 7px; border-radius: 999px; font-weight: 700; }

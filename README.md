@@ -40,10 +40,13 @@ service cloud.firestore { match /databases/{db}/documents {
 
 Alleen het account met het e-mailadres in `isAdmin()` (Firestore-regels hierboven) mag de voortgang van anderen lezen. De app probeert dat bij het inloggen; lukt het, dan verschijnt linksboven een ☰-menu met **Quiz** en **Deelnemers**. Voor andere gebruikers verandert niets. Het e-mailadres staat alleen in de regels, niet in de app.
 
-## Team (beheerder)
+## Team
 
-Menu ☰ → **Team** (zichtbaar voor iedereen, ingelogd) toont de beste score van een vast team (`TEAM` in `app.js`, gevonden op voornaam), met overzicht per jaar, genre en decennium, filters op uitkomst en de weergaven Aandeel / Aantal / Dekking.
+Menu ☰ → **Team** (voor iedereen, ingelogd) stelt het optimale team samen uit alle spelers met antwoorden.
 
-Voorstel voor een dynamische teamsamenstelling (nog niet gebouwd): per speler en per bak (genre/periode/taal) de kans op "beide goed" schatten met een voorzichtige correctie voor weinig data (bijv. (goed + 2)/(gevraagd + 4)), en daarna het vijftal kiezen dat samen de meeste nummers dekt (greedy: voeg telkens de speler toe die de meeste nog niet gedekte nummers oplevert; daarna wisselen tot er niets meer verbetert).
+- Elk nummer bestaat uit twee onderdelen: artiest en titel. Het team kent een onderdeel zodra één lid het ooit goed had, dus spelers vullen elkaar aan.
+- Het voorstel begint bij de speler met het hoogste totaalpercentage en voegt daarna steeds de speler toe met het hoogste percentage op de "rest" (alle onderdelen die het team nog mist). Niet gespeeld telt als niet gekend. Alleen spelers met minstens 50 gespeelde nummers doen mee in het voorstel (`MIN_PLAYED` in `app.js`).
+- Je kunt zelf spelers toevoegen (met de impact op het teampercentage) of weghalen (✕ toont wat het team dan verliest). "Voorstel op score" zet het voorstel terug. Teamgrootte: `TEAM_SIZE` (5).
+- Per speler staat een compacte samenvatting in het document `users/{uid}` (veld `known`, één teken per nummer: 1 artiest goed, 2 titel goed, 4 gespeeld). De app zet die bij inloggen en bij elke wijziging online. Zonder samenvatting leest Team de losse antwoorden (meer Firestore-reads).
 
-Omdat iedereen Team opent, moet elke ingelogde speler de gegevens van anderen kunnen lezen. Zet daarvoor in de Firestore-regels `allow read: if request.auth != null;` in plaats van de regel met `isAdmin()` (schrijven blijft alleen voor jezelf). Let op: dan kan elke ingelogde speler alle antwoorden lezen.
+Alle ingelogde spelers moeten elkaars gegevens kunnen lezen. Zet in de Firestore-regels `allow read: if request.auth != null;` in plaats van de regel met `isAdmin()` (schrijven blijft alleen voor jezelf). Dan kan elke ingelogde speler alle antwoorden lezen.

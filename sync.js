@@ -32,17 +32,20 @@ export async function init(cfg, hooks) {
 
     pushAnswer(a) { return setDoc(doc(db, 'users', uid(), 'answers', a.id), clean(a)); },
     pushState(s) { return setDoc(doc(db, 'users', uid()), clean(s)); },
+    // Compacte kennis-samenvatting (1 teken per nummer) zodat Team niet alle antwoorden hoeft te lezen.
+    pushKnown(k) { return setDoc(doc(db, 'users', uid()), { known: k }, { merge: true }); },
 
     // Beheerder = mag de hele users-collectie lezen (bepaald door de Firestore-regels, niet door de app).
     async isAdmin() {
       try { await getDocs(query(collection(db, 'users'), limit(1))); return true; }
       catch (e) { return false; }
     },
-    async listUsers() {
+    async listUsers(opts) {
+      const withCount = !opts || opts.count !== false;
       const snap = await getDocs(collection(db, 'users'));
       const rows = [];
-      snap.forEach((d) => { const v = d.data() || {}; const pf = v.profile || {}; rows.push({ uid: d.id, name: pf.name || '', first: pf.first || '', email: pf.email || '', updated: v.stateUpdated || 0 }); });
-      await Promise.all(rows.map(async (r) => {
+      snap.forEach((d) => { const v = d.data() || {}; const pf = v.profile || {}; rows.push({ uid: d.id, name: pf.name || '', first: pf.first || '', email: pf.email || '', updated: v.stateUpdated || 0, known: typeof v.known === 'string' ? v.known : '' }); });
+      if (withCount) await Promise.all(rows.map(async (r) => {
         try { r.count = (await getCountFromServer(collection(db, 'users', r.uid, 'answers'))).data().count; } catch (e) { r.count = null; }
       }));
       return rows.sort((a, b) => b.updated - a.updated);

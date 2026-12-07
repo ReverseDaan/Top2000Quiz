@@ -288,7 +288,62 @@
     }).join('');
   }
 
+  /* ---------- team: kennis per speler en teamsamenstelling ---------- */
+  // Per nummer (index = positie p) één getal: 1 = artiest ooit goed, 2 = titel ooit goed, 4 = ooit gespeeld.
+  const KA = 1, KT = 2, KP = 4;
+  function knownFrom(answers, maxP) {
+    const k = new Uint8Array(maxP + 1);
+    for (const a of answers || []) { const p = Number(a.p); if (p >= 1 && p <= maxP) k[p] |= KP | (a.a ? KA : 0) | (a.t ? KT : 0); }
+    return k;
+  }
+  function knownEncode(k) { let s = ''; for (let p = 1; p < k.length; p++) s += String.fromCharCode(48 + k[p]); return s; }
+  function knownDecode(str, maxP) {
+    const k = new Uint8Array(maxP + 1);
+    for (let p = 1; p <= maxP && p <= str.length; p++) { const v = str.charCodeAt(p - 1) - 48; k[p] = v >= 0 && v <= 7 ? v : 0; }
+    return k;
+  }
+  function knownUnion(list, maxP) {
+    const k = new Uint8Array(maxP + 1);
+    for (const x of list) for (let p = 1; p <= maxP; p++) k[p] |= x[p];
+    return k;
+  }
+  function knownCount(k, songs) {
+    let a = 0, t = 0, c = 0, pl = 0;
+    for (const s of songs) { const v = k[s.p]; if (v & KA) a++; if (v & KT) t++; if ((v & 3) === 3) c++; if (v & KP) pl++; }
+    const n = songs.length;
+    return { n: n, artist: a, title: t, complete: c, played: pl, items: a + t, pct: n ? 100 * (a + t) / (2 * n) : 0, pctA: pct(a, n), pctT: pct(t, n) };
+  }
+  /* Wat levert cand op bovenop team? De "rest" = alle onderdelen (artiest of titel van een nummer) die het team nog niet kent. */
+  function gainOf(team, cand, songs) {
+    let remA = 0, remT = 0, ga = 0, gt = 0, pr = 0;
+    for (const s of songs) {
+      const tv = team[s.p], cv = cand[s.p];
+      if (!(tv & KA)) { remA++; if (cv & KA) ga++; if (cv & KP) pr++; }
+      if (!(tv & KT)) { remT++; if (cv & KT) gt++; if (cv & KP) pr++; }
+    }
+    const rem = remA + remT, gain = ga + gt;
+    return { remA: remA, remT: remT, rem: rem, ga: ga, gt: gt, gain: gain, pct: rem ? 100 * gain / rem : 0, pctA: remA ? 100 * ga / remA : 0, pctT: remT ? 100 * gt / remT : 0, playedPct: rem ? 100 * pr / rem : 0 };
+  }
+  // players: [{id, name, known}]; hoogste winstpercentage op de rest eerst, bij gelijke stand het hoogste totaal, dan het meest gespeeld, dan naam.
+  function rankCandidates(team, players, songs) {
+    return players.map((p) => Object.assign({ player: p, overall: knownCount(p.known, songs) }, gainOf(team, p.known, songs)))
+      .sort((x, y) => y.pct - x.pct || y.overall.pct - x.overall.pct || y.overall.played - x.overall.played || String(x.player.name).localeCompare(String(y.player.name), 'nl'));
+  }
+  /* Voorstel: begin bij de speler met het hoogste totaalpercentage; voeg daarna telkens de speler toe met het hoogste percentage op de rest. */
+  function autoPlan(players, songs, size, minPlayed, maxP) {
+    let pool = players.filter((p) => knownCount(p.known, songs).played >= (minPlayed || 0));
+    if (!pool.length) pool = players.slice();
+    const sel = []; let team = new Uint8Array(maxP + 1);
+    while (sel.length < size && pool.length) {
+      const r = rankCandidates(team, pool.filter((p) => sel.indexOf(p.id) < 0), songs);
+      if (!r.length) break;
+      sel.push(r[0].player.id); team = knownUnion([team, r[0].player.known], maxP);
+    }
+    return sel;
+  }
+
   return {
+    knownFrom: knownFrom, knownEncode: knownEncode, knownDecode: knownDecode, knownUnion: knownUnion, knownCount: knownCount, gainOf: gainOf, rankCandidates: rankCandidates, autoPlan: autoPlan,
     mergeBest: mergeBest, groupStats: groupStats, groupBarsHtml: groupBarsHtml,
     relativeByYear: relativeByYear, relativePlotSvg: relativePlotSvg,
     OUTCOME_LABEL: OUTCOME_LABEL, outcome: outcome, decadeOf: decadeOf, pct: pct, summarize: summarize,

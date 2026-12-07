@@ -50,6 +50,8 @@
   applyTheme(store.get('theme', 'warm'));
 
   /* ---------- bewaren + sync ---------- */
+  const maxPos = () => state.songs.reduce((m, s) => Math.max(m, s.p), 0);
+  const knownStr = () => S.knownEncode(S.knownFrom(state.answers, maxPos()));
   let pushTimer = null;
   function persistAnswers() { store.set('answers', state.answers); }
   function touchState() {
@@ -59,7 +61,7 @@
     if (state.sync && state.user) {
       clearTimeout(pushTimer);
       pushTimer = setTimeout(() => {
-        state.sync.pushState({ settings: state.settings, rounds: state.rounds, current: curOut(), main: state.main || null, stateUpdated: state.stateUpdated, profile: { name: state.user.displayName || '', first: firstWord(state.user.email) } }).catch(() => {});
+        state.sync.pushState({ settings: state.settings, rounds: state.rounds, current: curOut(), main: state.main || null, stateUpdated: state.stateUpdated, known: knownStr(), profile: { name: state.user.displayName || '', first: firstWord(state.user.email) } }).catch(() => {});
       }, 1500);
     }
   }
@@ -227,7 +229,7 @@
       '<div class="sumline"><span><b>' + sum.n + '</b> antwoorden</span><span>Artiest <b>' + sum.artistPct + '%</b></span>' +
       '<span>Titel <b>' + sum.titlePct + '%</b></span>' +
       (sum.yearGiven ? '<span>Jaar <b>' + sum.yearOk + '/' + sum.yearGiven + '</b></span>' : '') +
-      '<span><b>' + sum.points + '</b> punten</span></div>';
+      (sum.points ? '<span><b>' + sum.points + '</b> punten</span>' : '') + '</div>';
     if (!answers.length) return html + '<div class="empty">Nog geen antwoorden. Elk antwoord verschijnt hier als stip op het jaar van het nummer.</div>';
     const key = 'o' + (++ovSeq); ovStore.set(key, answers);
     if (ovStore.size > 24) ovStore.delete(ovStore.keys().next().value);
@@ -586,13 +588,11 @@
   }
 
 
-  /* ---------- beheerder: ons team (beste score samengevoegd) ---------- */
-  // Voorlopig vast: zoeken op voornaam (zoals in de export). Later dynamisch, zie README.
-  const TEAM = ['Ted', 'Patrick', 'Daan', 'Jan', 'Desiree'];
-  const plain = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
-  const tm = { merged: [], off: new Set(), mode: 'share', sort: 'weak', loaded: false };
-  const firstOf = (s) => plain(String(s || '').split(/\s+/)[0]);
-  const isMember = (r, n) => [r.first, r.name, firstWord(r.email)].some((x) => firstOf(x) === plain(n));
+  /* ---------- team: optimale samenstelling ---------- */
+  const TEAM_SIZE = 5, MIN_PLAYED = 50;   // minimaal aantal gespeelde nummers om in het voorstel mee te doen
+  const tm = { players: [], sel: [], off: new Set(), mode: 'share', sort: 'weak', maxP: 0 };
+  const P0 = (x) => (x > 0 && x < 10 ? (Math.round(x * 10) / 10).toString().replace('.', ',') : Math.round(x)) + '%';
+  const byId = (id) => tm.players.find((p) => p.id === id);
 
   async function openTeam() {
     state.runId++; audio.pause();
@@ -601,33 +601,69 @@
     const hint = $('teamHint'); $('teamBody').hidden = true; hint.textContent = 'Laden…';
     if (!state.sync || !state.user) { hint.textContent = 'Log eerst in om het team te zien.'; return; }
     try {
-      if (!ad.rows.length) ad.rows = await state.sync.listUsers();
-      const found = [], missing = [];
-      TEAM.forEach((n) => { const r = ad.rows.find((x) => isMember(x, n)); (r ? found : missing).push(r || n); });
-      const lists = [];
-      for (let i = 0; i < found.length; i++) {
-        hint.textContent = 'Laden ' + (i + 1) + ' van ' + found.length + '…';
-        lists.push((await state.sync.loadUser(found[i].uid)).answers);
+      const rows = await state.sync.listUsers({ count: false });
+      tm.maxP = maxPos(); tm.players = [];
+      for (let i = 0; i < rows.length; i++) {
+        hint.textContent = 'Laden ' + (i + 1) + ' van ' + rows.length + '…';
+        const r = rows[i];
+        const known = r.known ? S.knownDecode(r.known, tm.maxP) : S.knownFrom((await state.sync.loadUser(r.uid)).answers, tm.maxP);
+        const c = S.knownCount(known, state.songs);
+        if (c.played) tm.players.push({ id: r.uid, name: personName(r), known: known, played: c.played });
       }
-      tm.merged = S.mergeBest(lists); tm.loaded = true;
-      tm.parts = found.map((r, i) => personName(r) + ' ' + lists[i].length);
-      hint.textContent = 'Beste score van ' + found.length + ' spelers samengevoegd (' + tm.parts.join(', ') + ' antwoorden).' +
-        (missing.length ? ' Niet gevonden: ' + missing.join(', ') + '.' : '');
+      if (!tm.players.length) { hint.textContent = 'Nog geen spelers met antwoorden.'; return; }
+      tm.sel = S.autoPlan(tm.players, state.songs, TEAM_SIZE, MIN_PLAYED, tm.maxP);
+      hint.textContent = tm.players.length + ' spelers. Het voorstel kiest op hoogste score; pas het zelf aan met Toevoegen en ✕.';
       $('teamBody').hidden = false; renderTeam();
     } catch (e) { hint.textContent = e && e.code === 'permission-denied' ? 'Geen toegang tot de teamgegevens. De Firestore-regels staan het lezen door ingelogde spelers nog niet toe (zie README).' : 'Laden mislukt: ' + (e && e.message ? e.message : e); }
   }
 
   function renderTeam() {
-    $('teamOver').innerHTML = overviewHtml(tm.merged, { total: true, noList: true });
-    const sum = S.summarize(tm.merged), cover = tm.mode === 'cover';
+    const songs = state.songs, maxP = tm.maxP, items = 2 * songs.length;
+    const members = tm.sel.map(byId).filter(Boolean);
+    let team = new Uint8Array(maxP + 1), steps = [];
+    members.forEach((pl, i) => {
+      const g = S.gainOf(team, pl.known, songs), solo = S.knownCount(pl.known, songs);
+      team = S.knownUnion([team, pl.known], maxP);
+      const after = S.knownCount(team, songs);
+      const without = S.knownCount(S.knownUnion(members.filter((m) => m !== pl).map((m) => m.known), maxP), songs);
+      steps.push({ pl: pl, g: g, solo: solo, after: after, loss: after.items - without.items, first: i === 0 });
+    });
+    const tot = S.knownCount(team, songs);
+    const sel = steps.map((s, i) => {
+      const line = s.first
+        ? 'Totaal ' + P0(s.solo.pct) + ' (artiest ' + P0(s.solo.pctA) + ' · titel ' + P0(s.solo.pctT) + ')'
+        : '+' + s.g.gain + ' onderdelen · ' + P0(s.g.pct) + ' van de rest (artiest ' + P0(s.g.pctA) + ' · titel ' + P0(s.g.pctT) + ')';
+      const extra = (s.first ? '' : 'gespeeld: ' + P0(s.g.playedPct) + ' van de rest · ') + 'team kent dan ' + P0(s.after.pct) + ' · zonder ' + S.esc(s.pl.name) + ' −' + s.loss;
+      return '<div class="prow"><span class="pn">' + (i + 1) + '</span><div class="pi"><b>' + S.esc(s.pl.name) + '</b><span>' + line + '</span><small>' + extra + '</small></div>' +
+        '<button type="button" class="ghost small" data-rm="' + S.esc(s.pl.id) + '" aria-label="' + S.esc(s.pl.name) + ' uit team halen">✕</button></div>';
+    }).join('') || '<div class="empty">Nog niemand gekozen.</div>';
+    $('teamSel').innerHTML = sel + '<div class="hint">Team: ' + P0(tot.pct) + ' van alle onderdelen · ' + tot.complete + ' van ' + songs.length + ' nummers compleet · nog ' + (items - tot.items) + ' onderdelen te halen.</div>';
+
+    const full = members.length >= TEAM_SIZE;
+    const ranked = S.rankCandidates(team, tm.players.filter((p) => tm.sel.indexOf(p.id) < 0), songs);
+    let sug = !full ? ranked.find((r) => r.overall.played >= MIN_PLAYED) : null;
+    $('teamCand').innerHTML = ranked.map((r) => {
+      const after = S.knownCount(S.knownUnion([team, r.player.known], maxP), songs);
+      const few = r.overall.played < MIN_PLAYED;
+      return '<div class="prow' + (sug === r ? ' sug' : '') + '"><div class="pi"><b>' + S.esc(r.player.name) + '</b>' +
+        (sug === r ? ' <em class="badge">Voorstel</em>' : '') + (few ? ' <em>(weinig data: ' + r.overall.played + ' nummers)</em>' : '') +
+        '<span>+' + r.gain + ' onderdelen · ' + P0(r.pct) + ' van de rest (artiest ' + P0(r.pctA) + ' · titel ' + P0(r.pctT) + ')</span>' +
+        '<small>team gaat van ' + P0(tot.pct) + ' naar ' + P0(after.pct) + ' · gespeeld: ' + P0(r.playedPct) + ' van de rest</small></div>' +
+        '<button type="button" class="ghost small" data-add="' + S.esc(r.player.id) + '"' + (full ? ' disabled' : '') + '>Toevoegen</button></div>';
+    }).join('') + (full ? '<div class="hint">Het team is vol. Haal iemand weg met ✕ om te wisselen.</div>' : '') || '<div class="empty">Iedereen zit al in het team.</div>';
+
+    // overzichten van het samengestelde team
+    const merged = songs.filter((s) => team[s.p] & 4).map((s) => ({ id: 't' + s.p, p: s.p, y: s.y, a: !!(team[s.p] & 1), t: !!(team[s.p] & 2), ts: 0, pt: 0 }));
+    $('teamOver').innerHTML = overviewHtml(merged, { total: true, noList: true });
+    const sum = S.summarize(merged), cover = tm.mode === 'cover';
     const kinds = ['both', 'artist', 'title', 'none'];
     $('teamLegend').innerHTML = kinds.map((k) => '<button type="button" class="tile tap t-' + k + (tm.off.has(k) ? ' off' : '') + '" data-f="' + k + '" aria-pressed="' + (!tm.off.has(k)) + '"><b>' + sum[k] + '</b><span>' + S.OUTCOME_LABEL[k] + '</span></button>').join('') +
-      (cover ? '<button type="button" class="tile tap t-open' + (tm.off.has('open') ? ' off' : '') + '" data-f="open" aria-pressed="' + (!tm.off.has('open')) + '"><b>' + (state.songs.length - sum.n) + '</b><span>Niet gespeeld</span></button>' : '');
+      (cover ? '<button type="button" class="tile tap t-open' + (tm.off.has('open') ? ' off' : '') + '" data-f="open" aria-pressed="' + (!tm.off.has('open')) + '"><b>' + (songs.length - sum.n) + '</b><span>Niet gespeeld</span></button>' : '');
     document.querySelectorAll('#teamMode button').forEach((b) => b.classList.toggle('on', b.dataset.m === tm.mode));
     document.querySelectorAll('#teamSort button').forEach((b) => b.classList.toggle('on', b.dataset.s === tm.sort));
     const o = { off: tm.off, mode: tm.mode, sort: tm.sort };
-    $('teamGenre').innerHTML = S.groupBarsHtml(S.groupStats(tm.merged, state.songs, (s) => s.gn), o) || '<div class="empty">Nog geen data.</div>';
-    $('teamDecade').innerHTML = S.groupBarsHtml(S.groupStats(tm.merged, state.songs, (s) => S.decadeOf(s.y) + 's'), o) || '<div class="empty">Nog geen data.</div>';
+    $('teamGenre').innerHTML = S.groupBarsHtml(S.groupStats(merged, songs, (s) => s.gn), o) || '<div class="empty">Nog geen data.</div>';
+    $('teamDecade').innerHTML = S.groupBarsHtml(S.groupStats(merged, songs, (s) => S.decadeOf(s.y) + 's'), o) || '<div class="empty">Nog geen data.</div>';
   }
 
   function userCard(r) {
@@ -670,6 +706,9 @@
   }
 
   $('exportBtn').addEventListener('click', exportXlsx);
+  $('teamAuto').addEventListener('click', () => { tm.sel = S.autoPlan(tm.players, state.songs, TEAM_SIZE, MIN_PLAYED, tm.maxP); renderTeam(); });
+  $('teamSel').addEventListener('click', (e) => { const b = e.target.closest('button[data-rm]'); if (b) { tm.sel = tm.sel.filter((x) => x !== b.dataset.rm); renderTeam(); } });
+  $('teamCand').addEventListener('click', (e) => { const b = e.target.closest('button[data-add]'); if (b && tm.sel.length < TEAM_SIZE) { tm.sel.push(b.dataset.add); renderTeam(); } });
   $('teamLegend').addEventListener('click', (e) => { const b = e.target.closest('button[data-f]'); if (!b) return; tm.off.has(b.dataset.f) ? tm.off.delete(b.dataset.f) : tm.off.add(b.dataset.f); renderTeam(); });
   $('teamMode').addEventListener('click', (e) => { const b = e.target.closest('button[data-m]'); if (b) { tm.mode = b.dataset.m; renderTeam(); } });
   $('teamSort').addEventListener('click', (e) => { const b = e.target.closest('button[data-s]'); if (b) { tm.sort = b.dataset.s; renderTeam(); } });
@@ -834,6 +873,7 @@
       mergeRemote(remote);
       if (state.phase === 'idle' && !$('homeView').hidden) renderHome();
       state.sync.isAdmin().then(setAdmin);
+      state.sync.pushKnown(knownStr()).catch(() => {});
       $('syncInfo').textContent = 'Gesynchroniseerd als ' + (u.displayName || u.email || 'gebruiker') + '.';
     } catch (e) { $('syncInfo').textContent = 'Synchroniseren mislukt: ' + (e && e.message ? e.message : e); }
   }
