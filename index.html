@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="nl" data-theme="warm">
+<html lang="nl" data-theme="matrix">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="referrer" content="no-referrer">
-  <meta name="theme-color" content="#f6e9d7">
+  <meta name="theme-color" content="#000000">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Top 2000 Quiz">
   <link rel="manifest" href="manifest.webmanifest">
@@ -14,6 +14,7 @@
   <title>Top 2000 Quiz</title>
 </head>
 <body>
+  <canvas id="rain" aria-hidden="true"></canvas>
   <div class="deco" aria-hidden="true"><i></i><i></i><i></i></div>
   <main>
     <header>
@@ -192,8 +193,8 @@
   <div class="theme-fab">
     <div id="themeMenu" class="theme-menu" hidden role="menu">
       <button type="button" role="menuitemradio" data-theme="bauhaus"><i class="sw sw-bauhaus"></i>Bauhaus</button>
-      <button type="button" role="menuitemradio" data-theme="warm"><i class="sw sw-warm"></i>Warm</button>
-      <button type="button" role="menuitemradio" data-theme="fresh"><i class="sw sw-fresh"></i>Fris</button>
+      <button type="button" role="menuitemradio" data-theme="matrix"><i class="sw sw-matrix"></i>Matrix</button>
+      <button type="button" role="menuitemradio" data-theme="avatar"><i class="sw sw-avatar"></i>Avatar</button>
     </div>
     <button id="themeBtn" class="fab" type="button" aria-label="Kies een stijl" aria-haspopup="true" aria-expanded="false">
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="8" cy="9" r="4.5" fill="currentColor"/><rect x="11" y="4" width="9" height="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 21 L12 12 L20 21 Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>

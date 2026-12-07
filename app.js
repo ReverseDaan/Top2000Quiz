@@ -31,13 +31,41 @@
   const curOut = () => (state.current && state.current === state.main ? { ref: 'main' } : state.current);
 
   /* ---------- thema ---------- */
+  /* ---------- Matrix: vallende code (rustig, pauzeert op de achtergrond, niet bij verminderde beweging) ---------- */
+  const rainState = { on: false, timer: 0, cols: [] };
+  function rain(on) {
+    const cv = $('rain'); if (!cv) return;
+    const still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    rainState.on = on && !still;
+    clearInterval(rainState.timer); rainState.timer = 0;
+    const ctx = cv.getContext('2d'), FS = 16, CH = 'ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉ0123456789';
+    cv.width = innerWidth; cv.height = innerHeight;
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cv.width, cv.height);
+    if (!rainState.on) return;
+    rainState.cols = Array.from({ length: Math.ceil(cv.width / FS) }, () => Math.random() * cv.height / FS);
+    rainState.timer = setInterval(() => {
+      if (document.hidden) return;
+      ctx.fillStyle = 'rgba(0, 0, 0, .09)'; ctx.fillRect(0, 0, cv.width, cv.height);
+      ctx.font = FS + 'px monospace';
+      rainState.cols.forEach((y, i) => {
+        const ch = CH[Math.floor(Math.random() * CH.length)];
+        ctx.fillStyle = '#9dffb5'; ctx.fillText(ch, i * FS, y * FS);
+        ctx.fillStyle = '#00ff41'; ctx.fillText(CH[Math.floor(Math.random() * CH.length)], i * FS, (y - 1) * FS);
+        rainState.cols[i] = y * FS > cv.height && Math.random() > .975 ? 0 : y + 1;
+      });
+    }, 70);
+  }
+  window.addEventListener('resize', () => { if (rainState.on) rain(true); });
+
   function applyTheme(t) {
+    t = { warm: 'matrix', fresh: 'avatar' }[t] || t;   // oude namen van deze stijlen
     document.documentElement.dataset.theme = t;
     store.set('theme', t);
     const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
     const meta = document.querySelector('meta[name=theme-color]');
     if (meta && bg) meta.setAttribute('content', bg);
     document.querySelectorAll('#themeMenu button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.theme === t)));
+    rain(t === 'matrix');
   }
   function setMenu(open) { $('themeMenu').hidden = !open; $('themeBtn').setAttribute('aria-expanded', String(open)); }
   $('themeBtn').addEventListener('click', (e) => { e.stopPropagation(); setMenu($('themeMenu').hidden); });
@@ -47,7 +75,7 @@
   });
   document.addEventListener('click', (e) => { if (!e.target.closest('.theme-fab')) setMenu(false); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setMenu(false); });
-  applyTheme(store.get('theme', 'warm'));
+  applyTheme(store.get('theme', 'matrix'));
 
   /* ---------- bewaren + sync ---------- */
   const maxPos = () => state.songs.reduce((m, s) => Math.max(m, s.p), 0);
@@ -591,7 +619,7 @@
 
 
   /* ---------- team: optimale samenstelling ---------- */
-  const APP_VERSION = 11;   // gelijk houden met de cache-naam in sw.js
+  const APP_VERSION = 12;   // gelijk houden met de cache-naam in sw.js
   const TEAM_SIZE = 5, MIN_TESTED = 20;   // minimaal aantal getoetste onderdelen (artiest/titel) om in het voorstel mee te doen
   const tm = { tab: 'sam', team: null, players: [], sel: [], off: new Set(), mode: 'share', sort: 'weak', maxP: 0 };
   const P0 = (x) => (x > 0 && x < 10 ? (Math.round(x * 10) / 10).toString().replace('.', ',') : Math.round(x)) + '%';
