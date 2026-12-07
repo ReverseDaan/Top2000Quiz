@@ -591,6 +591,7 @@
 
 
   /* ---------- team: optimale samenstelling ---------- */
+  const APP_VERSION = 11;   // gelijk houden met de cache-naam in sw.js
   const TEAM_SIZE = 5, MIN_TESTED = 20;   // minimaal aantal getoetste onderdelen (artiest/titel) om in het voorstel mee te doen
   const tm = { tab: 'sam', team: null, players: [], sel: [], off: new Set(), mode: 'share', sort: 'weak', maxP: 0 };
   const P0 = (x) => (x > 0 && x < 10 ? (Math.round(x * 10) / 10).toString().replace('.', ',') : Math.round(x)) + '%';
@@ -672,6 +673,8 @@
     const bt = tm.check;
     $('claimNote').hidden = !tm.claimErr;
     $('claimNote').textContent = tm.claimErr ? 'Markeringen werken nog niet (' + tm.claimErr + '): Firestore weigert toegang tot de lijst "claims". Publiceer de regels uit de README.' : '';
+    const act = Object.keys(tm.claims || {}).map((k) => tm.claims[k] + ': ' + k.split(':')[1]);
+    $('claimList').textContent = tm.claimErr ? '' : (act.length ? 'Bezig: ' + act.join(' · ') : 'Niemand is nu met een lijst vanaf deze pagina bezig.') + ' (app v' + APP_VERSION + ')';
     $('teamCheck').textContent = bt ? 'Modelcheck op ' + bt.n + ' achtergehouden antwoorden: voorspeld ' + N0(bt.predicted) + '% goed, werkelijk ' + N0(bt.actual) + '% (foutmaat ' + bt.brierModel.toFixed(3).replace('.', ',') + ' tegen ' + bt.brierBase.toFixed(3).replace('.', ',') + ' zonder moeilijkheid).' : 'Nog te weinig antwoorden voor een modelcheck.';
 
     // overzichten van het samengestelde team
