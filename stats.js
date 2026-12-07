@@ -313,29 +313,39 @@
     const n = songs.length;
     return { n: n, artist: a, title: t, complete: c, played: pl, items: a + t, pct: n ? 100 * (a + t) / (2 * n) : 0, pctA: pct(a, n), pctT: pct(t, n) };
   }
-  /* Wat levert cand op bovenop team? De "rest" = alle onderdelen (artiest of titel van een nummer) die het team nog niet kent. */
-  function gainOf(team, cand, songs) {
-    let remA = 0, remT = 0, ga = 0, gt = 0, pr = 0;
+  /* Hoe scoort cand op de "rest": alle onderdelen (artiest of titel van een nummer) die het team nog niet kent?
+     Het percentage telt alleen onderdelen waarop cand getoetst is (gespeeld) en wordt daarna doorgetrokken naar de hele rest. */
+  function rateOf(team, cand, songs) {
+    let rem = 0, tA = 0, oA = 0, tT = 0, oT = 0;
     for (const s of songs) {
       const tv = team[s.p], cv = cand[s.p];
-      if (!(tv & KA)) { remA++; if (cv & KA) ga++; if (cv & KP) pr++; }
-      if (!(tv & KT)) { remT++; if (cv & KT) gt++; if (cv & KP) pr++; }
+      if (!(tv & KA)) { rem++; if (cv & KP) { tA++; if (cv & KA) oA++; } }
+      if (!(tv & KT)) { rem++; if (cv & KP) { tT++; if (cv & KT) oT++; } }
     }
-    const rem = remA + remT, gain = ga + gt;
-    return { remA: remA, remT: remT, rem: rem, ga: ga, gt: gt, gain: gain, pct: rem ? 100 * gain / rem : 0, pctA: remA ? 100 * ga / remA : 0, pctT: remT ? 100 * gt / remT : 0, playedPct: rem ? 100 * pr / rem : 0 };
+    const tested = tA + tT, ok = oA + oT;
+    return { rem: rem, tested: tested, ok: ok, rate: tested ? ok / tested : 0, rateA: tA ? oA / tA : 0, rateT: tT ? oT / tT : 0, testedA: tA, testedT: tT };
   }
-  // players: [{id, name, known}]; hoogste winstpercentage op de rest eerst, bij gelijke stand het hoogste totaal, dan het meest gespeeld, dan naam.
+  // players: [{id, name, known}]; hoogste percentage op de rest eerst, bij gelijke stand de grootste steekproef, dan naam.
   function rankCandidates(team, players, songs) {
-    return players.map((p) => Object.assign({ player: p, overall: knownCount(p.known, songs) }, gainOf(team, p.known, songs)))
-      .sort((x, y) => y.pct - x.pct || y.overall.pct - x.overall.pct || y.overall.played - x.overall.played || String(x.player.name).localeCompare(String(y.player.name), 'nl'));
+    return players.map((p) => Object.assign({ player: p }, rateOf(team, p.known, songs)))
+      .sort((x, y) => y.rate - x.rate || y.tested - x.tested || String(x.player.name).localeCompare(String(y.player.name), 'nl'));
   }
-  /* Voorstel: begin bij de speler met het hoogste totaalpercentage; voeg daarna telkens de speler toe met het hoogste percentage op de rest. */
-  function autoPlan(players, songs, size, minPlayed, maxP) {
-    let pool = players.filter((p) => knownCount(p.known, songs).played >= (minPlayed || 0));
-    if (!pool.length) pool = players.slice();
+  /* Geschatte dekking van het team op de hele lijst: elke speler dekt zijn percentage van wat het team nog mist. */
+  function teamSteps(members, songs, maxP) {
+    let team = new Uint8Array(maxP + 1), cov = 0;
+    return members.map((pl) => {
+      const r = rateOf(team, pl.known, songs), add = (1 - cov) * r.rate;
+      cov += add; team = knownUnion([team, pl.known], maxP);
+      return { player: pl, r: r, add: add, cov: cov };
+    });
+  }
+  /* Voorstel: telkens de speler met het hoogste percentage op de rest, mits minstens minTested onderdelen getoetst. */
+  function autoPlan(players, songs, size, minTested, maxP) {
     const sel = []; let team = new Uint8Array(maxP + 1);
-    while (sel.length < size && pool.length) {
-      const r = rankCandidates(team, pool.filter((p) => sel.indexOf(p.id) < 0), songs);
+    while (sel.length < size) {
+      let r = rankCandidates(team, players.filter((p) => sel.indexOf(p.id) < 0), songs);
+      const ok = r.filter((x) => x.tested >= (minTested || 0));
+      if (ok.length) r = ok; else if (sel.length) break;
       if (!r.length) break;
       sel.push(r[0].player.id); team = knownUnion([team, r[0].player.known], maxP);
     }
@@ -343,7 +353,7 @@
   }
 
   return {
-    knownFrom: knownFrom, knownEncode: knownEncode, knownDecode: knownDecode, knownUnion: knownUnion, knownCount: knownCount, gainOf: gainOf, rankCandidates: rankCandidates, autoPlan: autoPlan,
+    knownFrom: knownFrom, knownEncode: knownEncode, knownDecode: knownDecode, knownUnion: knownUnion, knownCount: knownCount, rateOf: rateOf, teamSteps: teamSteps, rankCandidates: rankCandidates, autoPlan: autoPlan,
     mergeBest: mergeBest, groupStats: groupStats, groupBarsHtml: groupBarsHtml,
     relativeByYear: relativeByYear, relativePlotSvg: relativePlotSvg,
     OUTCOME_LABEL: OUTCOME_LABEL, outcome: outcome, decadeOf: decadeOf, pct: pct, summarize: summarize,
