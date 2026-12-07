@@ -20,17 +20,23 @@ Nu nog een demo-lijst. Vervang met `node tools/build-list.mjs lijst.csv 2025` (C
 Zonder instelling werkt alles lokaal op het apparaat. Met Firebase (gratis plan) wordt je voortgang gekoppeld aan je account:
 1. console.firebase.google.com → project maken → Web-app toevoegen → config kopiëren.
 2. Authentication → Sign-in method → Google aanzetten. Bij Settings → Authorized domains: `reversedaan.github.io` toevoegen.
-3. Firestore Database → aanmaken, en bij Rules plakken:
+3. Firestore Database → aanmaken, en bij Rules plakken (alle ingelogde spelers mogen elkaars gegevens lezen voor de Team-pagina; schrijven mag alleen jezelf):
 ```
 rules_version = '2';
 service cloud.firestore { match /databases/{db}/documents {
-  function isAdmin() { return request.auth != null && request.auth.token.email == 'JOUW_EMAILADRES@gmail.com' && request.auth.token.email_verified == true; }
   match /users/{uid}/{document=**} {
-    allow read: if request.auth != null && (request.auth.uid == uid || isAdmin());
+    allow read: if request.auth != null;
     allow write: if request.auth != null && request.auth.uid == uid;
+  }
+  // Wie is er bezig met welke lijst op de Team-pagina
+  match /claims/{id} {
+    allow read: if request.auth != null;
+    allow create, update: if request.auth != null && request.resource.data.uid == request.auth.uid;
+    allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
   }
 } }
 ```
+Daarna op **Publiceren** klikken. Zonder deze regels zien andere spelers de Team-pagina niet (melding "Geen toegang") en zijn er geen markeringen.
 4. Zet de config in `firebase-config.js` (`window.T2K_FIREBASE = { apiKey, authDomain, projectId, appId }`). Dit zijn geen geheimen.
 
 ## Tests
@@ -38,15 +44,16 @@ service cloud.firestore { match /databases/{db}/documents {
 
 ## Beheerder: overzicht van deelnemers
 
-Alleen het account met het e-mailadres in `isAdmin()` (Firestore-regels hierboven) mag de voortgang van anderen lezen. De app probeert dat bij het inloggen; lukt het, dan verschijnt linksboven een ☰-menu met **Quiz** en **Deelnemers**. Voor andere gebruikers verandert niets. Het e-mailadres staat alleen in de regels, niet in de app.
+De app probeert bij het inloggen de hele `users`-collectie te lezen en de tab **Deelnemers** (met Excel-export) is er voor de speler wiens account dat lukt. Met de regels hierboven kan dat nu iedereen; wil je dit alleen voor jezelf, geef dan de leesregel een `isAdmin()`-controle en geef Team een eigen regel.
 
 ## Team
 
-Menu ☰ → **Team** (voor iedereen, ingelogd) stelt het optimale team samen uit alle spelers met antwoorden.
+Menu ☰ → **Team** (voor iedereen, ingelogd) heeft twee tabbladen: **Samenstelling** en **Overzicht**.
 
 - Elk nummer bestaat uit twee onderdelen: artiest en titel. Het team kent een onderdeel zodra één lid het ooit goed had, dus spelers vullen elkaar aan.
-- Percentages gelden voor wat iemand is getoetst en worden doorgetrokken naar de hele lijst (iemand die 80% van zijn getoetste onderdelen goed heeft, kent geschat 80% van de top 2000). Het voorstel begint bij het hoogste percentage. Daarna telt de rest: de onderdelen die het team nog niet kent. Van elke andere speler telt het percentage op de onderdelen van de rest waarop die speler getoetst is; het hoogste percentage wordt toegevoegd en het team dekt dan geschat dekking + (1 − dekking) × percentage. Niet getoetst telt niet mee in het percentage. Bij een kleine steekproef wordt het percentage teruggetrokken naar het eigen totaalpercentage van de speler: (goed + 5 × eigen percentage) / (getoetst + 5). Het scherm toont ook het ruwe percentage en het gemeten resultaat van het team. Spelers met minder dan 20 getoetste onderdelen in de rest staan als "weinig data" in de lijst en doen niet mee in het voorstel (`MIN_TESTED` in `app.js`).
-- Je kunt zelf spelers toevoegen (met de impact op het teampercentage) of weghalen (✕ toont wat het team dan verliest). "Voorstel op score" zet het voorstel terug. Teamgrootte: `TEAM_SIZE` (5).
-- Per speler staat een compacte samenvatting in het document `users/{uid}` (veld `known`, één teken per nummer: 1 artiest goed, 2 titel goed, 4 gespeeld). De app zet die bij inloggen en bij elke wijziging online. Zonder samenvatting leest Team de losse antwoorden (meer Firestore-reads).
-
-Alle ingelogde spelers moeten elkaars gegevens kunnen lezen. Zet in de Firestore-regels `allow read: if request.auth != null;` in plaats van de regel met `isAdmin()` (schrijven blijft alleen voor jezelf). Dan kan elke ingelogde speler alle antwoorden lezen.
+- **Moeilijkheidsmodel** (`stats.js`, `modelFit`): elk onderdeel heeft een moeilijkheid, elke speler een vaardigheid. De kans dat speler p onderdeel i kent is sigmoid(mu + vaardigheid(p) − moeilijkheid(i)); beide worden met een lichte trek naar het gemiddelde geschat. Getoetste onderdelen tellen als gemeten, ongetoetste krijgen de voorspelde kans. Teamdekking = verwacht aandeel van de 2000 × 2 onderdelen dat minstens één lid kent.
+- **Rest %** = het deel van wat het team nog mist dat een speler erbij dekt (dus een percentage, geen aantal). Het voorstel begint bij de speler met de hoogste dekking en voegt daarna telkens de speler met het hoogste Rest % toe. Spelers met minder dan 20 getoetste onderdelen (`MIN_TESTED` in `app.js`) staan met ⚠︎ in de lijst en doen niet mee in het voorstel.
+- **Modelcheck**: 20% van de antwoorden wordt achtergehouden en voorspeld; de pagina toont voorspeld tegenover werkelijk en de foutmaat (Brier) tegenover een simpel model zonder moeilijkheid.
+- Zelf toevoegen (+) of weghalen (✕) kan; "Voorstel op score" zet het voorstel terug. Teamgrootte: `TEAM_SIZE` (5). Het tabblad Overzicht werkt met het gekozen team.
+- **Oefenen**: bij elk decennium en genre staat "Oefen N": alle nummers in die categorie die het team niet of niet compleet goed heeft. Zodra je zo'n ronde start, krijgt die lijst een rand met jouw naam voor iedereen (document `claims/{lijst}`); de rand verdwijnt als de ronde klaar is of na 12 uur. Het overzicht ververst als je het tabblad opent.
+- Per speler staat een compacte samenvatting in `users/{uid}` (veld `known`, één teken per nummer: 1 artiest goed, 2 titel goed, 4 gespeeld). De app zet die bij inloggen en bij elke wijziging online. Zonder samenvatting leest Team de losse antwoorden (meer Firestore-reads).

@@ -358,7 +358,7 @@
   /* ---------- rondes ---------- */
   function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
-  function startRound(list, mode, values, label) {
+  function startRound(list, mode, values, label, extra) {
     const isMain = !list && !mode && state.mode === 'all';
     list = list || selection(); mode = mode || state.mode; values = values || state.values; label = label || S.roundLabel(mode, values);
     if (!list.length) return;
@@ -385,6 +385,7 @@
         label: label, start: Date.now(),
         order: shuffle(list.map((s) => s.p)), idx: 0
       };
+      if (extra) Object.assign(state.current, extra);
     }
     touchState();
     enterQuiz();
@@ -507,6 +508,7 @@
     const isMain = c === state.main;
     const done = !isMain || c.idx >= c.order.length;   // de 'Alle nummers'-run blijft open tot alle nummers geweest zijn
     state.current = null;
+    if (c.claim && state.sync && state.user) state.sync.clearClaim(c.claim.id).catch(() => {});
     if (done) {
       if (isMain) state.main = null;
       if (n) state.rounds.push({ id: c.id, mode: c.mode, values: c.values, label: c.label, start: c.start, end: Date.now() });
@@ -611,36 +613,49 @@
         if (c.played) tm.players.push({ id: r.uid, name: personName(r), known: known, played: c.played });
       }
       if (!tm.players.length) { hint.textContent = 'Nog geen spelers met antwoorden.'; return; }
-      tm.sel = S.autoPlan(tm.players, state.songs, TEAM_SIZE, MIN_TESTED, tm.maxP);
+      tm.fit = S.modelFit(tm.players, state.songs);
+      tm.check = S.modelBacktest(tm.players, state.songs);
+      tm.sel = S.modelAuto(tm.fit, TEAM_SIZE, MIN_TESTED);
       hint.textContent = tm.players.length + ' spelers · voorstel op hoogste score.';
+      await refreshClaims();
       $('teamBody').hidden = false; renderTeam();
     } catch (e) { hint.textContent = e && e.code === 'permission-denied' ? 'Geen toegang tot de teamgegevens. De Firestore-regels staan het lezen door ingelogde spelers nog niet toe (zie README).' : 'Laden mislukt: ' + (e && e.message ? e.message : e); }
   }
 
+  // Wie is er bezig met een lijst van de teampagina? (verloopt na 12 uur of zodra de ronde klaar is)
+  async function refreshClaims() {
+    tm.claims = {};
+    try {
+      const me = state.user && state.user.uid, now = Date.now();
+      (await state.sync.listClaims()).forEach((c) => { if (c && c.key && now - (c.ts || 0) < 12 * 3600 * 1000) tm.claims[c.kind + ':' + c.key] = c.uid === me ? 'Jij' : (c.name || '?'); });
+    } catch (e) { /* regels nog niet aangepast: geen markeringen */ }
+  }
   const N0 = (x) => (x > 0 && x < 0.005 ? '<1' : String(Math.round(100 * x)));
   const trow = (name, v, btn, cls) => '<div class="trow' + (cls ? ' ' + cls : '') + '"><span class="nm">' + name + '</span>' + v.map((x) => '<span class="num">' + x + '</span>').join('') + '<span class="act">' + (btn || '') + '</span></div>';
   const THEAD = '<div class="trow thead"><span class="nm">Naam</span><span class="num">Rest %</span><span class="num">Art. %</span><span class="num">Tit. %</span><span class="num">n</span><span class="num">Team %</span><span class="act"></span></div>';
 
   function renderTeam() {
     const songs = state.songs, maxP = tm.maxP;
-    const members = tm.sel.map(byId).filter(Boolean);
-    const steps = S.teamSteps(members, songs, maxP);
-    const team = S.knownUnion(members.map((m) => m.known), maxP), tot = S.knownCount(team, songs);
+    const members = tm.sel.filter((id) => byId(id));
+    const steps = S.modelSteps(tm.fit, members);
+    const team = S.knownUnion(members.map((id) => byId(id).known), maxP), tot = S.knownCount(team, songs);
     tm.team = team;
     const cov = steps.length ? steps[steps.length - 1].cov : 0;
     const warn = (n) => n < MIN_TESTED ? ' <em title="weinig data">⚠︎</em>' : '';
-    const sel = steps.map((s, i) => trow('<b>' + (i + 1) + '</b> ' + S.esc(s.player.name) + warn(s.r.tested),
-      [N0(s.r.rate), N0(s.r.rateA), N0(s.r.rateT), s.r.tested, N0(s.cov)],
-      '<button type="button" class="ghost small ic" data-rm="' + S.esc(s.player.id) + '" aria-label="' + S.esc(s.player.name) + ' uit team halen">✕</button>')).join('');
+    const sel = steps.map((s, i) => trow('<b>' + (i + 1) + '</b> ' + S.esc(byId(s.id).name) + warn(s.tested),
+      [N0(s.rest), N0(s.restA), N0(s.restT), s.tested, N0(s.cov)],
+      '<button type="button" class="ghost small ic" data-rm="' + S.esc(s.id) + '" aria-label="' + S.esc(byId(s.id).name) + ' uit team halen">✕</button>')).join('');
     $('teamSel').innerHTML = THEAD + (sel || '<div class="empty">Nog niemand gekozen.</div>') +
       trow('<b>Team</b>', ['–', tot.played ? N0(tot.artist / tot.played) : '–', tot.played ? N0(tot.title / tot.played) : '–', 2 * tot.played, N0(cov)], '', 'tsum');
 
     const full = members.length >= TEAM_SIZE;
-    const ranked = S.rankCandidates(team, tm.players.filter((p) => tm.sel.indexOf(p.id) < 0), songs);
+    const ranked = S.modelRank(tm.fit, members, tm.players.map((p) => p.id).filter((id) => members.indexOf(id) < 0));
     const sug = !full ? ranked.find((r) => r.tested >= MIN_TESTED) : null;
-    $('teamCand').innerHTML = ranked.length ? THEAD + ranked.map((r) => trow((sug === r ? '★ ' : '') + S.esc(r.player.name) + warn(r.tested),
-      [N0(r.rate), N0(r.rateA), N0(r.rateT), r.tested, N0(cov + (1 - cov) * r.rate)],
-      '<button type="button" class="ghost small ic" data-add="' + S.esc(r.player.id) + '"' + (full ? ' disabled' : '') + ' aria-label="' + S.esc(r.player.name) + ' toevoegen">+</button>', sug === r ? 'sug' : '')).join('') : '<div class="empty">Iedereen zit al in het team.</div>';
+    $('teamCand').innerHTML = ranked.length ? THEAD + ranked.map((r) => trow((sug === r ? '★ ' : '') + S.esc(r.name) + warn(r.tested),
+      [N0(r.rest), N0(r.restA), N0(r.restT), r.tested, N0(r.cov)],
+      '<button type="button" class="ghost small ic" data-add="' + S.esc(r.id) + '"' + (full ? ' disabled' : '') + ' aria-label="' + S.esc(r.name) + ' toevoegen">+</button>', sug === r ? 'sug' : '')).join('') : '<div class="empty">Iedereen zit al in het team.</div>';
+    const bt = tm.check;
+    $('teamCheck').textContent = bt ? 'Modelcheck op ' + bt.n + ' achtergehouden antwoorden: voorspeld ' + N0(bt.predicted) + '% goed, werkelijk ' + N0(bt.actual) + '% (foutmaat ' + bt.brierModel.toFixed(3).replace('.', ',') + ' tegen ' + bt.brierBase.toFixed(3).replace('.', ',') + ' zonder moeilijkheid).' : 'Nog te weinig antwoorden voor een modelcheck.';
 
     // overzichten van het samengestelde team
     const merged = songs.filter((s) => team[s.p] & 4).map((s) => ({ id: 't' + s.p, p: s.p, y: s.y, a: !!(team[s.p] & 1), t: !!(team[s.p] & 2), ts: 0, pt: 0 }));
@@ -652,8 +667,8 @@
     document.querySelectorAll('#teamMode button').forEach((b) => b.classList.toggle('on', b.dataset.m === tm.mode));
     document.querySelectorAll('#teamSort button').forEach((b) => b.classList.toggle('on', b.dataset.s === tm.sort));
     const o = { off: tm.off, mode: tm.mode, sort: tm.sort };
-    $('teamGenre').innerHTML = S.groupBarsHtml(S.groupStats(merged, songs, (s) => s.gn), Object.assign({ kind: 'genre' }, o)) || '<div class="empty">Nog geen data.</div>';
-    $('teamDecade').innerHTML = S.groupBarsHtml(S.groupStats(merged, songs, (s) => S.decadeOf(s.y) + 's'), Object.assign({ kind: 'decade' }, o)) || '<div class="empty">Nog geen data.</div>';
+    $('teamGenre').innerHTML = S.groupBarsHtml(S.groupStats(merged, songs, (s) => s.gn), Object.assign({ kind: 'genre', claims: tm.claims }, o)) || '<div class="empty">Nog geen data.</div>';
+    $('teamDecade').innerHTML = S.groupBarsHtml(S.groupStats(merged, songs, (s) => S.decadeOf(s.y) + 's'), Object.assign({ kind: 'decade', claims: tm.claims }, o)) || '<div class="empty">Nog geen data.</div>';
   }
 
   function userCard(r) {
@@ -701,15 +716,22 @@
     tm.tab = b.dataset.tab;
     document.querySelectorAll('#teamTabs button').forEach((x) => x.classList.toggle('on', x === b));
     $('teamPane1').hidden = tm.tab !== 'sam'; $('teamPane2').hidden = tm.tab !== 'ov';
+    if (tm.tab === 'ov') refreshClaims().then(renderTeam);
   });
   $('teamPane2').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-prac]'); if (!b || !tm.team) return;
     const kind = b.dataset.prac, key = b.dataset.key;
     const inCat = (s) => kind === 'genre' ? s.gn === key : S.decadeOf(s.y) + 's' === key;
     const list = state.songs.filter((s) => inCat(s) && (tm.team[s.p] & 3) !== 3);
-    startRound(list, 'tile', ['team'], 'Team: ' + key + ' (niet of fout)');
+    const claim = { id: kind + '_' + key.replace(/[^A-Za-z0-9]+/g, '_'), kind: kind, key: key };
+    startRound(list, 'tile', ['team'], 'Team: ' + key + ' (niet of fout)', { claim: claim });
+    if (state.current && state.current.claim && state.current.claim.id === claim.id) {
+      const nm = String(state.user.displayName || '').split(/\s+/)[0] || firstWord(state.user.email);
+      state.sync.setClaim(Object.assign({ name: nm }, claim)).catch(() => {});
+      tm.claims[kind + ':' + key] = 'Jij';
+    }
   });
-  $('teamAuto').addEventListener('click', () => { tm.sel = S.autoPlan(tm.players, state.songs, TEAM_SIZE, MIN_TESTED, tm.maxP); renderTeam(); });
+  $('teamAuto').addEventListener('click', () => { tm.sel = S.modelAuto(tm.fit, TEAM_SIZE, MIN_TESTED); renderTeam(); });
   $('teamSel').addEventListener('click', (e) => { const b = e.target.closest('button[data-rm]'); if (b) { tm.sel = tm.sel.filter((x) => x !== b.dataset.rm); renderTeam(); } });
   $('teamCand').addEventListener('click', (e) => { const b = e.target.closest('button[data-add]'); if (b && tm.sel.length < TEAM_SIZE) { tm.sel.push(b.dataset.add); renderTeam(); } });
   $('teamLegend').addEventListener('click', (e) => { const b = e.target.closest('button[data-f]'); if (!b) return; tm.off.has(b.dataset.f) ? tm.off.delete(b.dataset.f) : tm.off.add(b.dataset.f); renderTeam(); });

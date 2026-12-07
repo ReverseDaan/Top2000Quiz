@@ -283,3 +283,7 @@ button.ic { width: 28px; height: 28px; padding: 0; line-height: 1; font-size: .9
 .gl small { white-space: normal; }
 .gl { align-items: center; }
 button.prac { padding: 3px 9px; font-size: .75rem; white-space: nowrap; }
+
+/* Lijst waar iemand mee bezig is */
+.grow.claimed { position: relative; outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 10px; margin: 12px 3px; }
+.claimtag { position: absolute; right: 6px; top: -11px; background: var(--accent); color: var(--accent-ink); font: 700 .68rem/1 var(--font); padding: 3px 8px; border-radius: 999px; }

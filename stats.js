@@ -286,7 +286,9 @@
       const thin = o.n < minN ? ' <em title="weinig data">⚠︎</em>' : '';
       const todo = o.total - o.both;
       const prac = opts.kind && todo ? '<button type="button" class="ghost small prac" data-prac="' + esc(opts.kind) + '" data-key="' + esc(o.key) + '" title="Oefen de nummers die het team niet of fout heeft">Oefen ' + todo + '</button>' : '';
-      return '<div class="grow"><div class="gl"><span>' + esc(o.key) + thin + ' <small>' + o.n + '/' + o.total + '</small></span>' + prac + '</div><div class="gbar">' + bars + '</div></div>';
+      const who = opts.claims && opts.kind ? opts.claims[opts.kind + ':' + o.key] : '';
+      const tag = who ? '<span class="claimtag" title="' + esc(who) + ' is bezig met deze lijst">' + esc(who) + ' bezig</span>' : '';
+      return '<div class="grow' + (who ? ' claimed' : '') + '">' + tag + '<div class="gl"><span>' + esc(o.key) + thin + ' <small>' + o.n + '/' + o.total + '</small></span>' + prac + '</div><div class="gbar">' + bars + '</div></div>';
     }).join('');
   }
 
@@ -315,53 +317,109 @@
     const n = songs.length;
     return { n: n, artist: a, title: t, complete: c, played: pl, items: a + t, pct: n ? 100 * (a + t) / (2 * n) : 0, pctA: pct(a, n), pctT: pct(t, n) };
   }
-  /* Hoe scoort cand op de "rest": alle onderdelen (artiest of titel van een nummer) die het team nog niet kent?
-     Het percentage telt alleen onderdelen waarop cand getoetst is (gespeeld) en wordt daarna doorgetrokken naar de hele rest. */
-  const SHRINK_K = 5;   // gewicht van het eigen totaalpercentage bij een kleine steekproef
-  function rateOf(team, cand, songs, k) {
-    k = k === undefined ? SHRINK_K : k;
-    let rem = 0, tA = 0, oA = 0, tT = 0, oT = 0, ownT = 0, ownOk = 0;
-    for (const s of songs) {
-      const tv = team[s.p], cv = cand[s.p];
-      if (cv & KP) { ownT += 2; ownOk += ((cv & KA) ? 1 : 0) + ((cv & KT) ? 1 : 0); }
-      if (!(tv & KA)) { rem++; if (cv & KP) { tA++; if (cv & KA) oA++; } }
-      if (!(tv & KT)) { rem++; if (cv & KP) { tT++; if (cv & KT) oT++; } }
-    }
-    const tested = tA + tT, ok = oA + oT;
-    const own = ownT ? ownOk / ownT : 0, raw = tested ? ok / tested : 0;
-    // Kleine steekproef: trek het percentage terug naar het eigen totaalpercentage van de speler (bij een grote steekproef weegt de steekproef zwaarder)
-    const rate = tested ? (ok + k * own) / (tested + k) : 0;
-    return { rem: rem, tested: tested, ok: ok, raw: raw, rate: rate, rateA: tA ? oA / tA : 0, rateT: tT ? oT / tT : 0, testedA: tA, testedT: tT };
-  }
-  // players: [{id, name, known}]; hoogste percentage op de rest eerst, bij gelijke stand de grootste steekproef, dan naam.
-  function rankCandidates(team, players, songs) {
-    return players.map((p) => Object.assign({ player: p }, rateOf(team, p.known, songs)))
-      .sort((x, y) => y.rate - x.rate || y.tested - x.tested || String(x.player.name).localeCompare(String(y.player.name), 'nl'));
-  }
-  /* Geschatte dekking van het team op de hele lijst: elke speler dekt zijn percentage van wat het team nog mist. */
-  function teamSteps(members, songs, maxP) {
-    let team = new Uint8Array(maxP + 1), cov = 0;
-    return members.map((pl) => {
-      const r = rateOf(team, pl.known, songs), add = (1 - cov) * r.rate;
-      cov += add; team = knownUnion([team, pl.known], maxP);
-      return { player: pl, r: r, add: add, cov: cov };
+  /* ---------- moeilijkheidsmodel ---------- */
+  // Elk onderdeel (artiest of titel van een nummer) heeft een moeilijkheid, elke speler een vaardigheid:
+  // kans dat speler p onderdeel i kent = sigmoid(mu + vaardigheid(p) - moeilijkheid(i)). Beide worden met een lichte
+  // "trek naar het gemiddelde" geschat (weinig data = dicht bij gemiddeld).
+  const sig = (z) => 1 / (1 + Math.exp(-z));
+  function buildX(players, songs) {
+    const I = 2 * songs.length;
+    return players.map((pl) => {
+      const x = new Int8Array(I).fill(-1);
+      songs.forEach((s, j) => { const v = pl.known[s.p]; if (v & KP) { x[2 * j] = v & KA ? 1 : 0; x[2 * j + 1] = v & KT ? 1 : 0; } });
+      return x;
     });
   }
-  /* Voorstel: telkens de speler met het hoogste percentage op de rest, mits minstens minTested onderdelen getoetst. */
-  function autoPlan(players, songs, size, minTested, maxP) {
-    const sel = []; let team = new Uint8Array(maxP + 1);
+  function fitX(X, I) {
+    const P = X.length, th = new Float64Array(P), b = new Float64Array(I), VT = 2.25, VB = 2.25;
+    let mu = 0;
+    for (let it = 0; it < 40; it++) {
+      for (let p = 0; p < P; p++) {
+        let g = -th[p] / VT, h = 1 / VT; const x = X[p];
+        for (let i = 0; i < I; i++) if (x[i] >= 0) { const q = sig(mu + th[p] - b[i]); g += x[i] - q; h += q * (1 - q); }
+        th[p] += Math.max(-1, Math.min(1, g / h));
+      }
+      for (let i = 0; i < I; i++) {
+        let g = -b[i] / VB, h = 1 / VB;
+        for (let p = 0; p < P; p++) { const xv = X[p][i]; if (xv >= 0) { const q = sig(mu + th[p] - b[i]); g += q - xv; h += q * (1 - q); } }
+        b[i] += Math.max(-1, Math.min(1, g / h));
+      }
+      let g = 0, h = 1e-9;
+      for (let p = 0; p < P; p++) for (let i = 0; i < I; i++) if (X[p][i] >= 0) { const q = sig(mu + th[p] - b[i]); g += X[p][i] - q; h += q * (1 - q); }
+      mu += g / h;
+    }
+    return { th: th, b: b, mu: mu };
+  }
+  // players: [{id, name, known}] → model; Q[p][i] = 1/0 als getoetst, anders de voorspelde kans
+  function modelFit(players, songs) {
+    const I = 2 * songs.length, X = buildX(players, songs), m = fitX(X, I);
+    const idx = {}, tested = [], Q = players.map((pl, p) => {
+      idx[pl.id] = p; let t = 0;
+      const q = new Float64Array(I);
+      for (let i = 0; i < I; i++) { if (X[p][i] >= 0) { q[i] = X[p][i]; t++; } else q[i] = sig(m.mu + m.th[p] - m.b[i]); }
+      tested.push(t); return q;
+    });
+    return { players: players, idx: idx, I: I, n: songs.length, Q: Q, tested: tested, th: m.th, b: m.b, mu: m.mu };
+  }
+  function stepFrom(fit, miss, q) {
+    let sA = 0, sT = 0; const nm = new Float64Array(fit.I);
+    for (let i = 0; i < fit.I; i++) { nm[i] = miss[i] * (1 - q[i]); if (i % 2 === 0) sA += 1 - nm[i]; else sT += 1 - nm[i]; }
+    const n = fit.n;
+    return { miss: nm, covA: sA / n, covT: sT / n, cov: (sA + sT) / (2 * n) };
+  }
+  const restOf = (a, b) => (a >= 1 ? 0 : (b - a) / (1 - a));
+  /* Stappen voor teamleden in volgorde: verwachte dekking, en hoeveel van de rest de speler erbij dekt. */
+  function modelSteps(fit, ids) {
+    let miss = new Float64Array(fit.I).fill(1), prev = { cov: 0, covA: 0, covT: 0 };
+    return ids.map((id) => {
+      const p = fit.idx[id], st = stepFrom(fit, miss, fit.Q[p]);
+      const out = { id: id, cov: st.cov, covA: st.covA, covT: st.covT, rest: restOf(prev.cov, st.cov), restA: restOf(prev.covA, st.covA), restT: restOf(prev.covT, st.covT), tested: fit.tested[p] };
+      miss = st.miss; prev = st; return out;
+    });
+  }
+  function modelRank(fit, memberIds, candIds) {
+    const base = modelSteps(fit, memberIds);
+    let miss = new Float64Array(fit.I).fill(1);
+    for (const id of memberIds) miss = stepFrom(fit, miss, fit.Q[fit.idx[id]]).miss;
+    const prev = base.length ? base[base.length - 1] : { cov: 0, covA: 0, covT: 0 };
+    return candIds.map((id) => {
+      const p = fit.idx[id], st = stepFrom(fit, miss, fit.Q[p]);
+      return { id: id, name: fit.players[p].name, cov: st.cov, rest: restOf(prev.cov, st.cov), restA: restOf(prev.covA, st.covA), restT: restOf(prev.covT, st.covT), tested: fit.tested[p] };
+    }).sort((x, y) => y.rest - x.rest || y.tested - x.tested || String(x.name).localeCompare(String(y.name), 'nl'));
+  }
+  /* Voorstel: telkens de speler die het grootste deel van de rest erbij dekt (hoogste percentage van wat nog ontbreekt). */
+  function modelAuto(fit, size, minTested) {
+    const sel = [];
     while (sel.length < size) {
-      let r = rankCandidates(team, players.filter((p) => sel.indexOf(p.id) < 0), songs);
+      const left = fit.players.map((p) => p.id).filter((id) => sel.indexOf(id) < 0);
+      let r = modelRank(fit, sel, left);
       const ok = r.filter((x) => x.tested >= (minTested || 0));
       if (ok.length) r = ok; else if (sel.length) break;
       if (!r.length) break;
-      sel.push(r[0].player.id); team = knownUnion([team, r[0].player.known], maxP);
+      sel.push(r[0].id);
     }
     return sel;
   }
+  /* Controle: 20% van de antwoorden achterhouden, model opnieuw schatten en die antwoorden voorspellen.
+     Vergelijking met een eenvoudig model (alleen het eigen percentage van de speler, zonder moeilijkheid). */
+  function modelBacktest(players, songs, seed) {
+    let a = (seed || 12345) >>> 0;
+    const rnd = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const X = buildX(players, songs), I = 2 * songs.length, held = [];
+    X.forEach((x, p) => { let tot = 0; for (let i = 0; i < I; i++) if (x[i] >= 0) tot++; if (tot < 20) return;
+      for (let i = 0; i < I; i++) if (x[i] >= 0 && rnd() < 0.2) held.push([p, i, x[i]]); });
+    if (held.length < 30) return null;
+    const Y = X.map((x) => Int8Array.from(x));
+    held.forEach(([p, i]) => { Y[p][i] = -1; });
+    const m = fitX(Y, I), own = Y.map((y) => { let t = 0, k = 0; for (let i = 0; i < I; i++) if (y[i] >= 0) { t++; k += y[i]; } return t ? Math.min(0.98, Math.max(0.02, k / t)) : 0.5; });
+    let bm = 0, bb = 0, pm = 0, ac = 0;
+    for (const [p, i, x] of held) { const q = sig(m.mu + m.th[p] - m.b[i]); bm += (q - x) ** 2; bb += (own[p] - x) ** 2; pm += q; ac += x; }
+    const n = held.length;
+    return { n: n, predicted: pm / n, actual: ac / n, brierModel: bm / n, brierBase: bb / n };
+  }
 
   return {
-    knownFrom: knownFrom, knownEncode: knownEncode, knownDecode: knownDecode, knownUnion: knownUnion, knownCount: knownCount, rateOf: rateOf, SHRINK_K: SHRINK_K, teamSteps: teamSteps, rankCandidates: rankCandidates, autoPlan: autoPlan,
+    knownFrom: knownFrom, knownEncode: knownEncode, knownDecode: knownDecode, knownUnion: knownUnion, knownCount: knownCount, modelFit: modelFit, modelSteps: modelSteps, modelRank: modelRank, modelAuto: modelAuto, modelBacktest: modelBacktest,
     mergeBest: mergeBest, groupStats: groupStats, groupBarsHtml: groupBarsHtml,
     relativeByYear: relativeByYear, relativePlotSvg: relativePlotSvg,
     OUTCOME_LABEL: OUTCOME_LABEL, outcome: outcome, decadeOf: decadeOf, pct: pct, summarize: summarize,

@@ -2,7 +2,7 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
 import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut as fbSignOut }
   from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
-import { getFirestore, doc, getDoc, setDoc, collection, getDocs, writeBatch, query, limit, getCountFromServer }
+import { getFirestore, doc, getDoc, setDoc, deleteDoc, collection, getDocs, writeBatch, query, limit, getCountFromServer }
   from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
 
 const clean = (o) => JSON.parse(JSON.stringify(o)); // Firestore accepteert geen undefined
@@ -33,6 +33,10 @@ export async function init(cfg, hooks) {
     pushAnswer(a) { return setDoc(doc(db, 'users', uid(), 'answers', a.id), clean(a)); },
     pushState(s) { return setDoc(doc(db, 'users', uid()), clean(s)); },
     // Compacte kennis-samenvatting (1 teken per nummer) zodat Team niet alle antwoorden hoeft te lezen.
+    // Wie is er bezig met welke lijst (genre/decennium)? Voor iedereen leesbaar, schrijven alleen onder je eigen uid.
+    async listClaims() { const snap = await getDocs(collection(db, 'claims')); const out = []; snap.forEach((d) => out.push(d.data())); return out; },
+    setClaim(c) { return setDoc(doc(db, 'claims', c.id), { kind: c.kind, key: c.key, name: c.name, uid: uid(), ts: Date.now() }); },
+    clearClaim(id) { return deleteDoc(doc(db, 'claims', id)); },
     pushKnown(k) { return setDoc(doc(db, 'users', uid()), { known: k }, { merge: true }); },
 
     // Beheerder = mag de hele users-collectie lezen (bepaald door de Firestore-regels, niet door de app).
