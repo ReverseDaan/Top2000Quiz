@@ -582,7 +582,9 @@
       const rows = await state.sync.listUsers(); ad.rows = rows;
       $('exportBtn').hidden = !rows.length;
       $('usersHint').textContent = rows.length ? rows.length + ' deelnemers. Tik op een naam om uit of in te klappen.' : 'Nog geen deelnemers.';
-      rows.forEach((r) => list.appendChild(userCard(r)));
+      const cards = rows.map((r) => ({ r: r, el: userCard(r) })); cards.forEach((c) => list.appendChild(c.el));
+      // Ontbreekt de samenvatting nog bij een deelnemer, laad dan op de achtergrond de antwoorden zodat de totaalscore toch zichtbaar is
+      for (const c of cards) if (!c.r.known && c.r.count !== 0) await c.el.preload();
     } catch (e) { $('usersHint').textContent = 'Laden mislukt: ' + (e && e.message ? e.message : e); }
   }
 
@@ -619,7 +621,7 @@
 
 
   /* ---------- team: optimale samenstelling ---------- */
-  const APP_VERSION = 12;   // gelijk houden met de cache-naam in sw.js
+  const APP_VERSION = 14;   // gelijk houden met de cache-naam in sw.js
   const TEAM_SIZE = 5, MIN_TESTED = 20;   // minimaal aantal getoetste onderdelen (artiest/titel) om in het voorstel mee te doen
   const tm = { tab: 'sam', team: null, players: [], sel: [], off: new Set(), mode: 'share', sort: 'weak', maxP: 0 };
   const P0 = (x) => (x > 0 && x < 10 ? (Math.round(x * 10) / 10).toString().replace('.', ',') : Math.round(x)) + '%';
@@ -721,9 +723,10 @@
 
   function userCard(r) {
     const me = state.user && r.uid === state.user.uid ? ' (jij)' : '';
+    const kn = r.known ? S.knownCount(S.knownDecode(r.known, maxPos()), state.songs) : null;   // totaalscore uit de samenvatting
     const el = document.createElement('div'); el.className = 'ucard';
     el.innerHTML = '<button type="button" class="uhead" aria-expanded="false"><span class="uname">' + S.esc(personName(r) + me) +
-      '</span><small>' + (r.count === null ? '' : r.count + ' antwoorden · ') + 'laatst actief ' + fmtDate(r.updated) + '</small><i class="chev" aria-hidden="true">▾</i></button>' +
+      '</span><b class="uscore">' + (kn && kn.played ? Math.round(100 * (kn.artist + kn.title) / (2 * kn.played)) + '%' : '–') + '</b><small>' + (kn && kn.played ? kn.played + ' nummers · ' : (r.count === null ? '' : r.count + ' antwoorden · ')) + 'laatst actief ' + fmtDate(r.updated) + '</small><i class="chev" aria-hidden="true">▾</i></button>' +
       '<div class="ubody" hidden><div class="card-head"><span class="ulabel hint"></span>' +
       '<div class="seg small" role="group" aria-label="Weergave"><button type="button" data-uscope="total" class="on">Totaal</button><button type="button" data-uscope="last">Laatste ronde</button></div></div>' +
       '<div class="uover"></div></div>';
@@ -731,6 +734,8 @@
     const u = { data: null, scope: 'total', loading: false };
     const render = () => {
       if (!u.data) return;
+      const kk = S.knownCount(S.knownFrom(u.data.answers, maxPos()), state.songs);
+      if (kk.played) el.querySelector('.uscore').textContent = Math.round(100 * (kk.artist + kk.title) / (2 * kk.played)) + '%';
       el.querySelectorAll('[data-uscope]').forEach((b) => b.classList.toggle('on', b.dataset.uscope === u.scope));
       const st = u.data.state || {}, answers = u.data.answers, label = el.querySelector('.ulabel'), over = el.querySelector('.uover');
       if (u.scope === 'last') {
@@ -742,6 +747,7 @@
         over.innerHTML = overviewHtml(answers.filter((x) => x.r === rd.id), {});
       } else { label.textContent = 'Alle antwoorden bij elkaar'; over.innerHTML = overviewHtml(answers, { total: true }); }
     };
+    el.preload = async () => { if (u.data || u.loading) return; u.loading = true; try { u.data = await state.sync.loadUser(r.uid); render(); } catch (e) { /* score blijft – */ } u.loading = false; };
     head.addEventListener('click', async () => {
       const open = body.hidden;
       body.hidden = !open; head.setAttribute('aria-expanded', String(open)); el.classList.toggle('open', open);
@@ -888,8 +894,12 @@
   }
   function renderAuth() {
     const cfg = window.T2K_FIREBASE;
-    $('authBtn').textContent = state.user ? 'Uitloggen' : 'Inloggen';
-    $('authBtn').title = state.user ? (state.user.displayName || state.user.email || '') : '';
+    const ab = $('authBtn');
+    if (state.user) {   // ingelogd: alleen een uitlog-icoon (spaart ruimte)
+      ab.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4"/><path d="M16 8l4 4-4 4M20 12H9"/></svg>';
+      ab.classList.add('icon'); ab.setAttribute('aria-label', 'Uitloggen');
+      ab.title = 'Uitloggen' + (state.user.displayName || state.user.email ? ' (' + (state.user.displayName || state.user.email) + ')' : '');
+    } else { ab.textContent = 'Inloggen'; ab.classList.remove('icon'); ab.removeAttribute('aria-label'); ab.title = ''; }
     if (!cfg) $('syncInfo').textContent = 'Inloggen is nog niet ingesteld (zie README). Voortgang staat alleen op dit apparaat.';
     else if (!state.user) $('syncInfo').textContent = 'Niet ingelogd: voortgang staat alleen op dit apparaat.';
   }
@@ -965,7 +975,7 @@
     authMsg(null);
     if (!window.T2K_FIREBASE) { authMsg(null, 'Inloggen is nog niet ingesteld. Zie de README voor de Firebase-stappen.'); return; }
     if (!state.sync) { authMsg(state.syncError || null, 'Inloggen kon niet laden. Ben je online? Ververs de pagina en probeer opnieuw.'); return; }
-    const btn = $('authBtn'), label = btn.textContent;
+    const btn = $('authBtn');
     try {
       if (state.user) { if (confirm('Uitloggen?')) await state.sync.signOut(); }
       else { btn.disabled = true; btn.textContent = 'Bezig…'; await state.sync.signIn(); }

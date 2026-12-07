@@ -195,10 +195,11 @@ html[data-theme="bauhaus"] .popmenu { border-color: #111; box-shadow: 4px 4px 0 
 .ulist { display: flex; flex-direction: column; gap: 10px; }
 .ucard { border: var(--bw) solid var(--line); border-radius: var(--radius-s); overflow: hidden; }
 html[data-theme="bauhaus"] .ucard { border-color: #111; }
-.uhead { display: grid; grid-template-columns: 1fr auto; align-items: center; row-gap: 2px; width: 100%; padding: 12px; text-align: left; font-size: 1rem; cursor: pointer; background: transparent; border: 0; color: inherit; }
+.uhead { display: grid; grid-template-columns: 1fr auto auto; align-items: center; row-gap: 2px; width: 100%; padding: 12px; text-align: left; font-size: 1rem; cursor: pointer; background: transparent; border: 0; color: inherit; }
 .uhead .uname { font-weight: 700; }
 .uhead small { grid-column: 1; opacity: .7; font-size: .8rem; }
-.uhead .chev { grid-column: 2; grid-row: 1 / span 2; font-style: normal; transition: transform .15s; }
+.uhead .uscore { grid-column: 2; grid-row: 1 / span 2; margin-right: 10px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.uhead .chev { grid-column: 3; grid-row: 1 / span 2; font-style: normal; transition: transform .15s; }
 .ucard.open .uhead { background: var(--accent); color: var(--accent-ink); }
 .ucard.open .chev { transform: rotate(180deg); }
 .ubody { padding: 12px; }
@@ -335,3 +336,6 @@ html[data-theme="avatar"] .dlg::backdrop { background: rgba(2, 8, 20, .7); }
 @media (prefers-reduced-motion: reduce) { html[data-theme="avatar"] .deco i, html[data-theme="avatar"] .deco::before { animation: none; } }
 html[data-theme="matrix"] h1 { font-size: 1.05rem; white-space: nowrap; }
 html[data-theme="matrix"] .score { white-space: nowrap; }
+
+#authBtn.icon { padding: 7px 9px; line-height: 0; }
+.uhead small { min-width: 0; overflow-wrap: anywhere; }
