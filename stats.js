@@ -315,15 +315,21 @@
   }
   /* Hoe scoort cand op de "rest": alle onderdelen (artiest of titel van een nummer) die het team nog niet kent?
      Het percentage telt alleen onderdelen waarop cand getoetst is (gespeeld) en wordt daarna doorgetrokken naar de hele rest. */
-  function rateOf(team, cand, songs) {
-    let rem = 0, tA = 0, oA = 0, tT = 0, oT = 0;
+  const SHRINK_K = 5;   // gewicht van het eigen totaalpercentage bij een kleine steekproef
+  function rateOf(team, cand, songs, k) {
+    k = k === undefined ? SHRINK_K : k;
+    let rem = 0, tA = 0, oA = 0, tT = 0, oT = 0, ownT = 0, ownOk = 0;
     for (const s of songs) {
       const tv = team[s.p], cv = cand[s.p];
+      if (cv & KP) { ownT += 2; ownOk += ((cv & KA) ? 1 : 0) + ((cv & KT) ? 1 : 0); }
       if (!(tv & KA)) { rem++; if (cv & KP) { tA++; if (cv & KA) oA++; } }
       if (!(tv & KT)) { rem++; if (cv & KP) { tT++; if (cv & KT) oT++; } }
     }
     const tested = tA + tT, ok = oA + oT;
-    return { rem: rem, tested: tested, ok: ok, rate: tested ? ok / tested : 0, rateA: tA ? oA / tA : 0, rateT: tT ? oT / tT : 0, testedA: tA, testedT: tT };
+    const own = ownT ? ownOk / ownT : 0, raw = tested ? ok / tested : 0;
+    // Kleine steekproef: trek het percentage terug naar het eigen totaalpercentage van de speler (bij een grote steekproef weegt de steekproef zwaarder)
+    const rate = tested ? (ok + k * own) / (tested + k) : 0;
+    return { rem: rem, tested: tested, ok: ok, raw: raw, rate: rate, rateA: tA ? oA / tA : 0, rateT: tT ? oT / tT : 0, testedA: tA, testedT: tT };
   }
   // players: [{id, name, known}]; hoogste percentage op de rest eerst, bij gelijke stand de grootste steekproef, dan naam.
   function rankCandidates(team, players, songs) {
@@ -353,7 +359,7 @@
   }
 
   return {
-    knownFrom: knownFrom, knownEncode: knownEncode, knownDecode: knownDecode, knownUnion: knownUnion, knownCount: knownCount, rateOf: rateOf, teamSteps: teamSteps, rankCandidates: rankCandidates, autoPlan: autoPlan,
+    knownFrom: knownFrom, knownEncode: knownEncode, knownDecode: knownDecode, knownUnion: knownUnion, knownCount: knownCount, rateOf: rateOf, SHRINK_K: SHRINK_K, teamSteps: teamSteps, rankCandidates: rankCandidates, autoPlan: autoPlan,
     mergeBest: mergeBest, groupStats: groupStats, groupBarsHtml: groupBarsHtml,
     relativeByYear: relativeByYear, relativePlotSvg: relativePlotSvg,
     OUTCOME_LABEL: OUTCOME_LABEL, outcome: outcome, decadeOf: decadeOf, pct: pct, summarize: summarize,

@@ -629,13 +629,14 @@
       const without = others.length ? S.teamSteps(others, songs, maxP).pop().cov : 0;
       const line = i === 0
         ? 'Kent ' + P0(100 * r.rate) + ' van wat getoetst is (artiest ' + P0(100 * r.rateA) + ' · titel ' + P0(100 * r.rateT) + ') → team dekt geschat ' + P0(100 * s.cov)
-        : 'Scoort ' + P0(100 * r.rate) + ' op de rest (artiest ' + P0(100 * r.rateA) + ' · titel ' + P0(100 * r.rateT) + ') → team dekt geschat ' + P0(100 * s.cov) + ' (' + pp(s.add) + ')';
+        : 'Scoort ' + P0(100 * r.rate) + ' op de rest (ruw ' + P0(100 * r.raw) + ' · artiest ' + P0(100 * r.rateA) + ' · titel ' + P0(100 * r.rateT) + ') → team dekt geschat ' + P0(100 * s.cov) + ' (' + pp(s.add) + ')';
       const few = r.tested < MIN_TESTED ? ' · weinig data' : '';
       const extra = 'getoetst op ' + r.tested + ' onderdelen van de rest' + few + ' · zonder ' + S.esc(s.player.name) + ': geschat ' + P0(100 * without);
       return '<div class="prow"><span class="pn">' + (i + 1) + '</span><div class="pi"><b>' + S.esc(s.player.name) + '</b><span>' + line + '</span><small>' + extra + '</small></div>' +
         '<button type="button" class="ghost small" data-rm="' + S.esc(s.player.id) + '" aria-label="' + S.esc(s.player.name) + ' uit team halen">✕</button></div>';
     }).join('') || '<div class="empty">Nog niemand gekozen.</div>';
-    $('teamSel').innerHTML = sel + '<div class="hint">Het team dekt geschat <b>' + P0(100 * cov) + '</b> van de top ' + songs.length + ', doorgetrokken vanuit wat jullie hebben getoetst. Echt getoetst en samen gekend: ' + tot.complete + ' nummers compleet.</div>';
+    $('teamSel').innerHTML = sel + '<div class="hint">Gemeten: het team heeft van de ' + tot.played + ' getoetste nummers ' + (tot.played ? P0(100 * tot.artist / tot.played) : '0%') + ' artiest en ' + (tot.played ? P0(100 * tot.title / tot.played) : '0%') + ' titel goed, ' + tot.complete + ' compleet.</div>' +
+      '<div class="hint">Geschat voor de hele top ' + songs.length + ': <b>' + P0(100 * cov) + '</b>. Doorgetrokken vanuit de steekproef en voorzichtig gecorrigeerd voor kleine steekproeven.</div>';
 
     const full = members.length >= TEAM_SIZE;
     const ranked = S.rankCandidates(team, tm.players.filter((p) => tm.sel.indexOf(p.id) < 0), songs);
@@ -644,7 +645,7 @@
       const add = (1 - cov) * r.rate, few = r.tested < MIN_TESTED;
       return '<div class="prow' + (sug === r ? ' sug' : '') + '"><div class="pi"><b>' + S.esc(r.player.name) + '</b>' +
         (sug === r ? ' <em class="badge">Voorstel</em>' : '') + (few ? ' <em>(weinig data)</em>' : '') +
-        '<span>Scoort ' + P0(100 * r.rate) + ' op de rest (artiest ' + P0(100 * r.rateA) + ' · titel ' + P0(100 * r.rateT) + ')</span>' +
+        '<span>Scoort ' + P0(100 * r.rate) + ' op de rest (ruw ' + P0(100 * r.raw) + ' · artiest ' + P0(100 * r.rateA) + ' · titel ' + P0(100 * r.rateT) + ')</span>' +
         '<small>team gaat van ' + P0(100 * cov) + ' naar ' + P0(100 * (cov + add)) + ' (' + pp(add) + ') · getoetst op ' + r.tested + ' onderdelen van de rest</small></div>' +
         '<button type="button" class="ghost small" data-add="' + S.esc(r.player.id) + '"' + (full ? ' disabled' : '') + '>Toevoegen</button></div>';
     }).join('') + (full ? '<div class="hint">Het team is vol. Haal iemand weg met ✕ om te wisselen.</div>' : '') || '<div class="empty">Iedereen zit al in het team.</div>';
