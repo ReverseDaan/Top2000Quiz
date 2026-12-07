@@ -225,7 +225,7 @@
     const tiles = ['artist', 'title', 'both', 'none'].map((k) => (opts.tap && sum[k] > 0)
       ? '<button type="button" class="tile tap t-' + k + '" data-outcome="' + k + '"><b>' + sum[k] + '</b><span>' + S.OUTCOME_LABEL[k] + '</span></button>'
       : '<div class="tile t-' + k + '"><b>' + sum[k] + '</b><span>' + S.OUTCOME_LABEL[k] + '</span></div>').join('');
-    let html = '<div class="tiles">' + tiles + '</div>' + (opts.tap && sum.n ? '<div class="hint tap-hint">Tik op een kleur om precies die nummers te oefenen.</div>' : '') +
+    let html = (opts.noTiles ? '' : '<div class="tiles">' + tiles + '</div>') + (opts.tap && sum.n ? '<div class="hint tap-hint">Tik op een kleur om precies die nummers te oefenen.</div>' : '') +
       '<div class="sumline"><span><b>' + sum.n + '</b> antwoorden</span><span>Artiest <b>' + sum.artistPct + '%</b></span>' +
       '<span>Titel <b>' + sum.titlePct + '%</b></span>' +
       (sum.yearGiven ? '<span>Jaar <b>' + sum.yearOk + '/' + sum.yearGiven + '</b></span>' : '') +
@@ -590,7 +590,7 @@
 
   /* ---------- team: optimale samenstelling ---------- */
   const TEAM_SIZE = 5, MIN_TESTED = 20;   // minimaal aantal getoetste onderdelen (artiest/titel) om in het voorstel mee te doen
-  const tm = { players: [], sel: [], off: new Set(), mode: 'share', sort: 'weak', maxP: 0 };
+  const tm = { tab: 'sam', team: null, players: [], sel: [], off: new Set(), mode: 'share', sort: 'weak', maxP: 0 };
   const P0 = (x) => (x > 0 && x < 10 ? (Math.round(x * 10) / 10).toString().replace('.', ',') : Math.round(x)) + '%';
   const byId = (id) => tm.players.find((p) => p.id === id);
 
@@ -612,47 +612,39 @@
       }
       if (!tm.players.length) { hint.textContent = 'Nog geen spelers met antwoorden.'; return; }
       tm.sel = S.autoPlan(tm.players, state.songs, TEAM_SIZE, MIN_TESTED, tm.maxP);
-      hint.textContent = tm.players.length + ' spelers. Percentages gelden voor wat iemand is getoetst en worden doorgetrokken naar de hele lijst. Pas het voorstel aan met Toevoegen en ✕.';
+      hint.textContent = tm.players.length + ' spelers · voorstel op hoogste score.';
       $('teamBody').hidden = false; renderTeam();
     } catch (e) { hint.textContent = e && e.code === 'permission-denied' ? 'Geen toegang tot de teamgegevens. De Firestore-regels staan het lezen door ingelogde spelers nog niet toe (zie README).' : 'Laden mislukt: ' + (e && e.message ? e.message : e); }
   }
+
+  const N0 = (x) => (x > 0 && x < 0.005 ? '<1' : String(Math.round(100 * x)));
+  const trow = (name, v, btn, cls) => '<div class="trow' + (cls ? ' ' + cls : '') + '"><span class="nm">' + name + '</span>' + v.map((x) => '<span class="num">' + x + '</span>').join('') + '<span class="act">' + (btn || '') + '</span></div>';
+  const THEAD = '<div class="trow thead"><span class="nm">Naam</span><span class="num">Rest %</span><span class="num">Art. %</span><span class="num">Tit. %</span><span class="num">n</span><span class="num">Team %</span><span class="act"></span></div>';
 
   function renderTeam() {
     const songs = state.songs, maxP = tm.maxP;
     const members = tm.sel.map(byId).filter(Boolean);
     const steps = S.teamSteps(members, songs, maxP);
     const team = S.knownUnion(members.map((m) => m.known), maxP), tot = S.knownCount(team, songs);
+    tm.team = team;
     const cov = steps.length ? steps[steps.length - 1].cov : 0;
-    const pp = (x) => '+' + (Math.round(x * 1000) / 10).toString().replace('.', ',') + ' procentpunt';
-    const sel = steps.map((s, i) => {
-      const r = s.r, others = steps.filter((x) => x !== s).map((x) => x.player);
-      const without = others.length ? S.teamSteps(others, songs, maxP).pop().cov : 0;
-      const line = i === 0
-        ? 'Kent ' + P0(100 * r.rate) + ' van wat getoetst is (artiest ' + P0(100 * r.rateA) + ' · titel ' + P0(100 * r.rateT) + ') → team dekt geschat ' + P0(100 * s.cov)
-        : 'Scoort ' + P0(100 * r.rate) + ' op de rest (ruw ' + P0(100 * r.raw) + ' · artiest ' + P0(100 * r.rateA) + ' · titel ' + P0(100 * r.rateT) + ') → team dekt geschat ' + P0(100 * s.cov) + ' (' + pp(s.add) + ')';
-      const few = r.tested < MIN_TESTED ? ' · weinig data' : '';
-      const extra = 'getoetst op ' + r.tested + ' onderdelen van de rest' + few + ' · zonder ' + S.esc(s.player.name) + ': geschat ' + P0(100 * without);
-      return '<div class="prow"><span class="pn">' + (i + 1) + '</span><div class="pi"><b>' + S.esc(s.player.name) + '</b><span>' + line + '</span><small>' + extra + '</small></div>' +
-        '<button type="button" class="ghost small" data-rm="' + S.esc(s.player.id) + '" aria-label="' + S.esc(s.player.name) + ' uit team halen">✕</button></div>';
-    }).join('') || '<div class="empty">Nog niemand gekozen.</div>';
-    $('teamSel').innerHTML = sel + '<div class="hint">Gemeten: het team heeft van de ' + tot.played + ' getoetste nummers ' + (tot.played ? P0(100 * tot.artist / tot.played) : '0%') + ' artiest en ' + (tot.played ? P0(100 * tot.title / tot.played) : '0%') + ' titel goed, ' + tot.complete + ' compleet.</div>' +
-      '<div class="hint">Geschat voor de hele top ' + songs.length + ': <b>' + P0(100 * cov) + '</b>. Doorgetrokken vanuit de steekproef en voorzichtig gecorrigeerd voor kleine steekproeven.</div>';
+    const warn = (n) => n < MIN_TESTED ? ' <em title="weinig data">⚠︎</em>' : '';
+    const sel = steps.map((s, i) => trow('<b>' + (i + 1) + '</b> ' + S.esc(s.player.name) + warn(s.r.tested),
+      [N0(s.r.rate), N0(s.r.rateA), N0(s.r.rateT), s.r.tested, N0(s.cov)],
+      '<button type="button" class="ghost small ic" data-rm="' + S.esc(s.player.id) + '" aria-label="' + S.esc(s.player.name) + ' uit team halen">✕</button>')).join('');
+    $('teamSel').innerHTML = THEAD + (sel || '<div class="empty">Nog niemand gekozen.</div>') +
+      trow('<b>Team</b>', ['–', tot.played ? N0(tot.artist / tot.played) : '–', tot.played ? N0(tot.title / tot.played) : '–', 2 * tot.played, N0(cov)], '', 'tsum');
 
     const full = members.length >= TEAM_SIZE;
     const ranked = S.rankCandidates(team, tm.players.filter((p) => tm.sel.indexOf(p.id) < 0), songs);
     const sug = !full ? ranked.find((r) => r.tested >= MIN_TESTED) : null;
-    $('teamCand').innerHTML = ranked.map((r) => {
-      const add = (1 - cov) * r.rate, few = r.tested < MIN_TESTED;
-      return '<div class="prow' + (sug === r ? ' sug' : '') + '"><div class="pi"><b>' + S.esc(r.player.name) + '</b>' +
-        (sug === r ? ' <em class="badge">Voorstel</em>' : '') + (few ? ' <em>(weinig data)</em>' : '') +
-        '<span>Scoort ' + P0(100 * r.rate) + ' op de rest (ruw ' + P0(100 * r.raw) + ' · artiest ' + P0(100 * r.rateA) + ' · titel ' + P0(100 * r.rateT) + ')</span>' +
-        '<small>team gaat van ' + P0(100 * cov) + ' naar ' + P0(100 * (cov + add)) + ' (' + pp(add) + ') · getoetst op ' + r.tested + ' onderdelen van de rest</small></div>' +
-        '<button type="button" class="ghost small" data-add="' + S.esc(r.player.id) + '"' + (full ? ' disabled' : '') + '>Toevoegen</button></div>';
-    }).join('') + (full ? '<div class="hint">Het team is vol. Haal iemand weg met ✕ om te wisselen.</div>' : '') || '<div class="empty">Iedereen zit al in het team.</div>';
+    $('teamCand').innerHTML = ranked.length ? THEAD + ranked.map((r) => trow((sug === r ? '★ ' : '') + S.esc(r.player.name) + warn(r.tested),
+      [N0(r.rate), N0(r.rateA), N0(r.rateT), r.tested, N0(cov + (1 - cov) * r.rate)],
+      '<button type="button" class="ghost small ic" data-add="' + S.esc(r.player.id) + '"' + (full ? ' disabled' : '') + ' aria-label="' + S.esc(r.player.name) + ' toevoegen">+</button>', sug === r ? 'sug' : '')).join('') : '<div class="empty">Iedereen zit al in het team.</div>';
 
     // overzichten van het samengestelde team
     const merged = songs.filter((s) => team[s.p] & 4).map((s) => ({ id: 't' + s.p, p: s.p, y: s.y, a: !!(team[s.p] & 1), t: !!(team[s.p] & 2), ts: 0, pt: 0 }));
-    $('teamOver').innerHTML = overviewHtml(merged, { total: true, noList: true });
+    $('teamOver').innerHTML = overviewHtml(merged, { total: true, noList: true, noTiles: true });
     const sum = S.summarize(merged), cover = tm.mode === 'cover';
     const kinds = ['both', 'artist', 'title', 'none'];
     $('teamLegend').innerHTML = kinds.map((k) => '<button type="button" class="tile tap t-' + k + (tm.off.has(k) ? ' off' : '') + '" data-f="' + k + '" aria-pressed="' + (!tm.off.has(k)) + '"><b>' + sum[k] + '</b><span>' + S.OUTCOME_LABEL[k] + '</span></button>').join('') +
@@ -660,8 +652,8 @@
     document.querySelectorAll('#teamMode button').forEach((b) => b.classList.toggle('on', b.dataset.m === tm.mode));
     document.querySelectorAll('#teamSort button').forEach((b) => b.classList.toggle('on', b.dataset.s === tm.sort));
     const o = { off: tm.off, mode: tm.mode, sort: tm.sort };
-    $('teamGenre').innerHTML = S.groupBarsHtml(S.groupStats(merged, songs, (s) => s.gn), o) || '<div class="empty">Nog geen data.</div>';
-    $('teamDecade').innerHTML = S.groupBarsHtml(S.groupStats(merged, songs, (s) => S.decadeOf(s.y) + 's'), o) || '<div class="empty">Nog geen data.</div>';
+    $('teamGenre').innerHTML = S.groupBarsHtml(S.groupStats(merged, songs, (s) => s.gn), Object.assign({ kind: 'genre' }, o)) || '<div class="empty">Nog geen data.</div>';
+    $('teamDecade').innerHTML = S.groupBarsHtml(S.groupStats(merged, songs, (s) => S.decadeOf(s.y) + 's'), Object.assign({ kind: 'decade' }, o)) || '<div class="empty">Nog geen data.</div>';
   }
 
   function userCard(r) {
@@ -704,6 +696,19 @@
   }
 
   $('exportBtn').addEventListener('click', exportXlsx);
+  $('teamTabs').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-tab]'); if (!b) return;
+    tm.tab = b.dataset.tab;
+    document.querySelectorAll('#teamTabs button').forEach((x) => x.classList.toggle('on', x === b));
+    $('teamPane1').hidden = tm.tab !== 'sam'; $('teamPane2').hidden = tm.tab !== 'ov';
+  });
+  $('teamPane2').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-prac]'); if (!b || !tm.team) return;
+    const kind = b.dataset.prac, key = b.dataset.key;
+    const inCat = (s) => kind === 'genre' ? s.gn === key : S.decadeOf(s.y) + 's' === key;
+    const list = state.songs.filter((s) => inCat(s) && (tm.team[s.p] & 3) !== 3);
+    startRound(list, 'tile', ['team'], 'Team: ' + key + ' (niet of fout)');
+  });
   $('teamAuto').addEventListener('click', () => { tm.sel = S.autoPlan(tm.players, state.songs, TEAM_SIZE, MIN_TESTED, tm.maxP); renderTeam(); });
   $('teamSel').addEventListener('click', (e) => { const b = e.target.closest('button[data-rm]'); if (b) { tm.sel = tm.sel.filter((x) => x !== b.dataset.rm); renderTeam(); } });
   $('teamCand').addEventListener('click', (e) => { const b = e.target.closest('button[data-add]'); if (b && tm.sel.length < TEAM_SIZE) { tm.sel.push(b.dataset.add); renderTeam(); } });

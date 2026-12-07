@@ -266,3 +266,20 @@ h3.flush { margin: 0; }
 .prow .pi small, .prow .pi em { color: var(--muted); font-size: .75rem; font-style: normal; }
 .prow .pn { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: .8rem; flex: none; }
 .badge { background: var(--c-both); color: #fff !important; padding: 1px 7px; border-radius: 999px; font-weight: 700; }
+
+/* Team: tabel + oefenknop */
+#teamTabs { margin: 4px 0 10px; }
+.ttable { display: flex; flex-direction: column; }
+.trow { display: grid; grid-template-columns: minmax(0, 1fr) 38px 34px 34px 34px 40px 30px; gap: 4px; align-items: center; padding: 6px 0; border-bottom: var(--bw) solid var(--line); font-size: .82rem; }
+.trow .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trow .num { text-align: right; font-variant-numeric: tabular-nums; }
+.trow .act { text-align: right; }
+.trow.thead { color: var(--muted); font-size: .68rem; border-bottom-width: 2px; padding-top: 2px; }
+.trow.tsum { font-weight: 700; border-bottom: 0; border-top: 2px solid var(--line); }
+.trow.sug .nm { font-weight: 700; }
+.trow em { font-style: normal; color: var(--muted); }
+button.ic { width: 28px; height: 28px; padding: 0; line-height: 1; font-size: .95rem; }
+.tlegend { margin-top: 10px; font-size: .72rem; }
+.gl small { white-space: normal; }
+.gl { align-items: center; }
+button.prac { padding: 3px 9px; font-size: .75rem; white-space: nowrap; }

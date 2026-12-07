@@ -283,8 +283,10 @@
         const share = mode === 'count' ? v : Math.round(100 * v / denom) + '%';
         return '<i class="gs gs-' + k + '" style="width:' + w.toFixed(2) + '%" title="' + esc(OUTCOME_LABEL[k] || 'Niet gespeeld') + ': ' + v + ' van ' + (mode === 'cover' ? o.total : o.n) + '">' + (w >= 11 ? share : '') + '</i>';
       }).join('');
-      const thin = o.n < minN ? ' <em>(weinig data)</em>' : '';
-      return '<div class="grow"><div class="gl"><span>' + esc(o.key) + thin + '</span><small>' + o.n + '/' + o.total + ' gespeeld · ' + o.bothPct + '% beide goed</small></div><div class="gbar">' + bars + '</div></div>';
+      const thin = o.n < minN ? ' <em title="weinig data">⚠︎</em>' : '';
+      const todo = o.total - o.both;
+      const prac = opts.kind && todo ? '<button type="button" class="ghost small prac" data-prac="' + esc(opts.kind) + '" data-key="' + esc(o.key) + '" title="Oefen de nummers die het team niet of fout heeft">Oefen ' + todo + '</button>' : '';
+      return '<div class="grow"><div class="gl"><span>' + esc(o.key) + thin + ' <small>' + o.n + '/' + o.total + '</small></span>' + prac + '</div><div class="gbar">' + bars + '</div></div>';
     }).join('');
   }
 
