@@ -305,6 +305,34 @@
     $('liveOverview').innerHTML = overviewHtml(list, { lastId: state.lastId, total: state.scope === 'all' });
     document.querySelectorAll('#scopeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.scope === state.scope));
     if (c) $('roundCount').textContent = Math.min(c.idx + (state.phase === 'guessing' ? 1 : 0), c.order.length) + ' van ' + c.order.length + ' nummers';
+    const ln = $('liveNote'); ln.hidden = !(c && c.removed);
+    if (c && c.removed) ln.textContent = 'Live bijgewerkt: ' + c.removed + (c.removed === 1 ? ' nummer' : ' nummers') + ' van je lijst gehaald, want het team kent ' + (c.removed === 1 ? 'het' : 'ze') + ' nu.';
+  }
+
+  /* ---------- live: lijst van het team bijwerken ---------- */
+  // Bij een teamlijst (niet of fout) kijken we mee naar de samenvattingen van de teamleden. Kent het team een nummer uit de rest van je lijst
+  // inmiddels compleet (artiest en titel), dan gaat het nummer uit de lijst. Het nummer dat nu aan de beurt is blijft staan.
+  const live = { unsub: null, id: '' };
+  function liveStop() { if (live.unsub) { live.unsub(); live.unsub = null; } live.id = ''; }
+  function liveSync() {
+    const c = state.current;
+    if (!(c && c.claim && c.claim.members && c.claim.members.length && state.sync && state.user)) { liveStop(); return; }
+    if (live.unsub && live.id === c.id) return;
+    liveStop(); live.id = c.id;
+    live.unsub = state.sync.watchUsers(liveApply);
+  }
+  function liveApply(rows) {
+    const c = state.current;
+    if (!c || !c.claim || !c.claim.members) return;
+    const maxP = maxPos(), mem = c.claim.members;
+    const ks = rows.filter((r) => mem.indexOf(r.uid) >= 0 && r.known).map((r) => S.knownDecode(r.known, maxP));
+    if (!ks.length) return;
+    const t = S.knownUnion(ks, maxP), keep = c.idx + 1;
+    if (keep >= c.order.length) return;
+    const rest = c.order.slice(keep), kept = rest.filter((p) => (t[p] & 3) !== 3), gone = rest.length - kept.length;
+    if (!gone) return;
+    c.order = c.order.slice(0, keep).concat(kept); c.removed = (c.removed || 0) + gone;
+    touchState(); renderLive();
   }
 
   /* ---------- weergave: start ---------- */
@@ -535,7 +563,7 @@
     const n = roundAnswers(c.id).length;
     const isMain = c === state.main;
     const done = !isMain || c.idx >= c.order.length;   // de 'Alle nummers'-run blijft open tot alle nummers geweest zijn
-    state.current = null;
+    state.current = null; liveSync();
     if (c.claim && state.sync && state.user) state.sync.clearClaim(c.claim.id).catch(() => {});
     if (done) {
       if (isMain) state.main = null;
@@ -621,7 +649,7 @@
 
 
   /* ---------- team: optimale samenstelling ---------- */
-  const APP_VERSION = 14;   // gelijk houden met de cache-naam in sw.js
+  const APP_VERSION = 15;   // gelijk houden met de cache-naam in sw.js
   const TEAM_SIZE = 5, MIN_TESTED = 20;   // minimaal aantal getoetste onderdelen (artiest/titel) om in het voorstel mee te doen
   const tm = { tab: 'sam', team: null, players: [], sel: [], off: new Set(), mode: 'share', sort: 'weak', maxP: 0 };
   const P0 = (x) => (x > 0 && x < 10 ? (Math.round(x * 10) / 10).toString().replace('.', ',') : Math.round(x)) + '%';
@@ -777,10 +805,10 @@
     const kind = b.dataset.prac, key = b.dataset.key;
     const inCat = (s) => kind === 'genre' ? s.gn === key : S.decadeOf(s.y) + 's' === key;
     const list = state.songs.filter((s) => inCat(s) && (tm.team[s.p] & 3) !== 3);
-    const claim = { id: kind + '_' + key.replace(/[^A-Za-z0-9]+/g, '_'), kind: kind, key: key };
+    const claim = { id: kind + '_' + key.replace(/[^A-Za-z0-9]+/g, '_'), kind: kind, key: key, members: tm.sel.slice() };
     startRound(list, 'tile', ['team'], 'Team: ' + key + ' (niet of fout)', { claim: claim });
     if (state.current && state.current.claim && state.current.claim.id === claim.id) {
-      claimList(kind, key);
+      claimList(kind, key); liveSync();
     }
   });
   $('teamAuto').addEventListener('click', () => { tm.sel = S.modelAuto(tm.fit, TEAM_SIZE, MIN_TESTED); renderTeam(); });
@@ -955,6 +983,7 @@
       if (state.phase === 'idle' && !$('homeView').hidden) renderHome();
       state.sync.isAdmin().then(setAdmin);
       state.sync.pushKnown(knownStr()).catch(() => {});
+      liveSync();
       $('syncInfo').textContent = 'Gesynchroniseerd als ' + (u.displayName || u.email || 'gebruiker') + '.';
     } catch (e) { $('syncInfo').textContent = 'Synchroniseren mislukt: ' + (e && e.message ? e.message : e); }
   }

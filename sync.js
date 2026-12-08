@@ -2,7 +2,7 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
 import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut as fbSignOut }
   from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
-import { getFirestore, doc, getDoc, setDoc, deleteDoc, collection, getDocs, writeBatch, query, limit, getCountFromServer }
+import { getFirestore, doc, getDoc, setDoc, deleteDoc, collection, getDocs, writeBatch, query, limit, getCountFromServer, onSnapshot }
   from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
 
 const clean = (o) => JSON.parse(JSON.stringify(o)); // Firestore accepteert geen undefined
@@ -37,6 +37,8 @@ export async function init(cfg, hooks) {
     async listClaims() { const snap = await getDocs(collection(db, 'claims')); const out = []; snap.forEach((d) => out.push(d.data())); return out; },
     setClaim(c) { return setDoc(doc(db, 'claims', c.id), { kind: c.kind, key: c.key, name: c.name, uid: uid(), ts: Date.now() }); },
     clearClaim(id) { return deleteDoc(doc(db, 'claims', id)); },
+    // Live meekijken naar de samenvattingen van alle spelers (voor lijsten die het team samen leegmaakt)
+    watchUsers(cb) { return onSnapshot(collection(db, 'users'), (snap) => { const rows = []; snap.forEach((d) => { const v = d.data() || {}; rows.push({ uid: d.id, known: typeof v.known === 'string' ? v.known : '' }); }); cb(rows); }, () => {}); },
     pushKnown(k) { return setDoc(doc(db, 'users', uid()), { known: k }, { merge: true }); },
 
     // Beheerder = mag de hele users-collectie lezen (bepaald door de Firestore-regels, niet door de app).
