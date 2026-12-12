@@ -556,49 +556,87 @@
 
   const useMc = () => !!state.settings.mc && !!state.current && !localAns(state.current);
   const mcBtns = (arr) => arr.map((v) => '<button type="button" class="mcb" data-v="' + S.esc(String(v)) + '">' + S.esc(String(v)) + '</button>').join('');
-  // Nummers van een artiest, ook buiten de Top 2000 (Deezer). Mislukt het ophalen, dan blijven de nummers uit de Top 2000 over.
-  const poolCache = new Map();
-  function artistTitles(name) {
-    if (poolCache.has(name)) return poolCache.get(name);
-    const nm = (x) => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  // Nummers van een artiest, ook buiten de Top 2000 (Deezer). Verzoeken gaan na elkaar (Deezer heeft een limiet per IP-adres),
+  // mislukte pogingen worden opnieuw gedaan en nooit onthouden.
+  const nmx = (x) => String(x).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '') || String(x).toLowerCase().trim();
+  let dzChain = Promise.resolve();
+  function dzGet(path) {
+    const run = dzChain.then(async () => {
+      const res = await jsonp('https://api.deezer.com/' + path, 10000);
+      if (!res || res.error) throw new Error('deezer');
+      return res;
+    });
+    dzChain = run.catch(() => {}).then(() => new Promise((r) => setTimeout(r, 250)));
+    return run;
+  }
+  async function fetchArtist(name) {
     const first = name.split(/\s*(?:&|,|\/|\+|\bfeaturing\b|\bfeat\b\.?|\bft\b\.?|\bvs\b\.?)\s*/i)[0] || name;
-    const p = jsonp('https://api.deezer.com/search?limit=60&q=' + encodeURIComponent('artist:"' + first + '"')).then((res) => {
-      const out = [], seen = new Set();
-      for (const r of (res && res.data) || []) {
-        if (!r.artist || (nm(r.artist.name) !== nm(name) && nm(r.artist.name) !== nm(first))) continue;
-        const t = cleanTitle(r.title_short || r.title), k = nm(t);
-        if (k && !seen.has(k)) { seen.add(k); out.push(t); }
+    const titles = [], seen = new Set();
+    let id = null, real = name;
+    for (const q of first === name ? [name] : [name, first]) {   // eerst de volledige naam (AC/DC, Simon & Garfunkel), dan pas het eerste deel
+      const res = await dzGet('search/artist?limit=8&q=' + encodeURIComponent(q));
+      const hit = (res.data || []).find((x) => nmx(x.name) === nmx(q) || nmx(x.name) === nmx(name));
+      if (hit) { id = hit.id; real = hit.name; break; }
+    }
+    const add = (list) => list.forEach((r) => {
+      if (!r.artist || nmx(r.artist.name) !== nmx(real)) return;
+      const t = cleanTitle(r.title_short || r.title), k = nmx(t);
+      if (t && !seen.has(k)) { seen.add(k); titles.push(t); }
+    });
+    if (id) add((await dzGet('artist/' + id + '/top?limit=60')).data || []);
+    if (titles.length < 8) add((await dzGet('search?limit=60&q=' + encodeURIComponent('artist:"' + real + '"'))).data || []);
+    return titles;
+  }
+  const poolCache = new Map();
+  function artistTitles(name) {   // -> Promise<{ titles, ok }>
+    if (poolCache.has(name)) return poolCache.get(name);
+    const p = (async () => {
+      for (let n = 0; n < 2; n++) {
+        try { return { titles: await fetchArtist(name), ok: true }; } catch (e) { await new Promise((r) => setTimeout(r, 600)); }
       }
-      return out;
-    }).catch(() => []);
+      return { titles: [], ok: false };
+    })();
     poolCache.set(name, p);
+    p.then((r) => { if (!r.ok || !r.titles.length) poolCache.delete(name); });   // alleen een gelukte, gevulde lijst onthouden
     return p;
   }
   async function mcTitles() {   // titels horen bij de gekozen artiest; zonder artiest zijn er geen
     const art = $('artist').value, song = state.song, box = $('mcTitles');
-    $('title').value = '';
+    $('title').value = ''; $('mcType').hidden = true;
     if (!art || !state.mcOpt) { box.innerHTML = '<p class="hint">Kies eerst een artiest.</p>'; return; }
     if (!state.mcLists[art]) {
       box.innerHTML = '<p class="hint">Nummers van ' + S.esc(art) + ' laden…</p>';
-      const online = await artistTitles(art);
+      const r = await artistTitles(art);
       if (state.song !== song || $('artist').value !== art) return;   // intussen iets anders gekozen
-      state.mcLists[art] = S.mcPick(state.mcOpt.ownFor[art].concat(online), song, art === song.a);
+      const list = S.mcPick(state.mcOpt.ownFor[art].concat(r.titles), song, art === song.a);
+      if (r.ok) state.mcLists[art] = list;
+      else if (list.length < 4) {
+        box.innerHTML = '<p class="hint">Titels laden mislukt.</p><button type="button" class="linkbtn" id="mcRetry">Opnieuw proberen</button>';
+        $('mcType').hidden = false; return;
+      }
+      else state.mcLists[art] = list;
     }
     const l = state.mcLists[art];
     box.innerHTML = l.length ? mcBtns(l) : '<p class="hint">Geen andere nummers van deze artiest gevonden.</p>';
+    $('mcType').hidden = l.length >= 4;
   }
   function renderMc() {
     const box = $('mcBox'), on = state.mcOn;
     $('guessForm').classList.toggle('mc', on); box.hidden = !on;
     if (!on) { box.innerHTML = ''; return; }
     const o = state.mcOpt = S.mcOptions(state.songs, state.song); state.mcLists = {};
-    o.artists.forEach(artistTitles);   // alvast ophalen
+    [state.song.a].concat(o.artists.filter((x) => x !== state.song.a)).forEach(artistTitles);   // alvast ophalen, de goede artiest eerst
     box.innerHTML = '<fieldset class="mcg" data-f="artist"><legend>Artiest</legend><div class="mco">' + mcBtns(o.artists) + '</div></fieldset>' +
       '<fieldset class="mcg" data-f="title"><legend>Titel</legend><div class="mco" id="mcTitles"></div></fieldset>' +
+      '<button type="button" class="linkbtn" id="mcType" hidden>Opties kloppen niet? Typ het antwoord zelf (telt niet mee voor je score)</button>' +
       '<fieldset class="mcg" data-f="year"><legend>Jaar <small>(optioneel)</small></legend><div class="mco">' + mcBtns(o.years) + '</div></fieldset>';
     mcTitles();
   }
   $('mcBox').addEventListener('click', (e) => {
+    if (e.target.closest('#mcRetry')) { mcTitles(); return; }
+    if (e.target.closest('#mcType') && state.phase === 'guessing') {   // terugval: zelf typen (blijft een niet-tellend meerkeuze-antwoord)
+      $('artist').value = ''; $('title').value = ''; $('guessForm').classList.remove('mc'); $('mcBox').hidden = true; $('artist').focus({ preventScroll: true }); return;
+    }
     const b = e.target.closest('button.mcb'); if (!b || state.phase !== 'guessing') return;
     const g = b.closest('.mcg'), on = !b.classList.contains('on');
     g.querySelectorAll('.mcb').forEach((x) => x.classList.remove('on'));
@@ -852,7 +890,7 @@
 
 
   /* ---------- team: optimale samenstelling ---------- */
-  const APP_VERSION = 25;   // gelijk houden met de cache-naam in sw.js
+  const APP_VERSION = 26;   // gelijk houden met de cache-naam in sw.js
   const TEAM_SIZE = 5, MIN_TESTED = 20;   // minimaal aantal getoetste onderdelen (artiest/titel) om in het voorstel mee te doen
   const tm = { tab: 'sam', team: null, players: [], sel: [], off: new Set(), mode: 'share', sort: 'weak', maxP: 0 };
   const P0 = (x) => (x > 0 && x < 10 ? (Math.round(x * 10) / 10).toString().replace('.', ',') : Math.round(x)) + '%';

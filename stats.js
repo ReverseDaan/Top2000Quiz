@@ -475,7 +475,7 @@
   // bij een andere artiest komt nooit (een variant van) het goede nummer voor.
   function mcPick(pool, song, isRight, rnd) {
     rnd = rnd || Math.random;
-    const norm = (x) => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const norm = (x) => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '') || String(x).toLowerCase().trim();
     const ck = norm(song.t), seen = new Set([ck]), out = isRight ? [song.t] : [];
     const clash = (k) => k === ck || (k.length >= 6 && ck.length >= 6 && (k.includes(ck) || ck.includes(k)));
     const cand = pool.filter((t) => { const k = norm(t); return k && !clash(k); });
