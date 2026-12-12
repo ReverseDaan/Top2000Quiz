@@ -413,3 +413,9 @@ html[data-theme="avatar"] .deco::after { content: ""; position: absolute; left: 
 .cy .ya button { background: transparent; color: var(--text); border: var(--bw) solid var(--line); }
 
 .cy .yreal { font-size: .72rem; color: var(--muted); white-space: nowrap; }
+
+/* gebruikersmenu */
+.user-menu { position: relative; }
+.popmenu.right { left: auto; right: 0; }
+#authBtn.icon { padding: 7px 9px; line-height: 0; }
+#settingsView .settings { display: flex; flex-direction: column; gap: 14px; }

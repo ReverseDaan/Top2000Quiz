@@ -12,7 +12,7 @@
 
   const state = {
     songs: [], byP: new Map(), meta: {},
-    settings: Object.assign({ length: 30, year: true }, store.get('settings', {})),
+    settings: Object.assign({ length: 30, year: true, loop: false }, store.get('settings', {})),
     answers: store.get('answers', []), rounds: store.get('rounds', []), current: store.get('current', null),
     stateUpdated: store.get('stateUpdated', 0), main: store.get('main', null),
     mode: 'all', values: [], scope: 'round', homeScope: store.get('homeScope', 'total'), resScope: 'round', resultId: null, resultNote: '',
@@ -222,10 +222,15 @@
 
   audio.addEventListener('play', () => { setPlayIcon(); if (state.phase === 'guessing') setStatus('Luister…'); });
   audio.addEventListener('pause', setPlayIcon);
-  audio.addEventListener('ended', () => { setPlayIcon(); if (state.phase === 'guessing') { if (chainRound()) { state.clipDone = true; $('playBtn').disabled = true; startChainCountdown(); setStatus('Einde fragment · je kunt het niet opnieuw beluisteren'); } else setStatus('Einde fragment · tik ▶ voor herhalen'); } });
+  audio.addEventListener('ended', () => {
+    if (state.settings.loop && !chainRound() && (state.phase === 'guessing' || state.phase === 'revealed')) { audio.currentTime = state.clipStart; const p = audio.play(); if (p && p.catch) p.catch(() => {}); return; }
+    setPlayIcon(); if (state.phase === 'guessing') { if (chainRound()) { state.clipDone = true; $('playBtn').disabled = true; startChainCountdown(); setStatus('Einde fragment · je kunt het niet opnieuw beluisteren'); } else setStatus('Einde fragment · tik ▶ voor herhalen'); } });
   audio.addEventListener('timeupdate', () => {
     if (state.phase !== 'guessing' && state.phase !== 'revealed') return;
     const el = audio.currentTime - state.clipStart;
+    if (el >= state.clipLen && state.settings.loop && !chainRound()) {   // automatisch herhalen
+      audio.currentTime = state.clipStart; if (audio.paused) { const p = audio.play(); if (p && p.catch) p.catch(() => {}); } return;
+    }
     if (el >= state.clipLen) {
       audio.pause(); audio.currentTime = state.clipStart;
       $('barFill').style.width = '100%'; $('timeLabel').textContent = fmt(state.clipLen);
@@ -482,7 +487,7 @@
   }
 
   function show(view) {
-    ['homeView', 'quizView', 'resultsView', 'usersView', 'teamView'].forEach((v) => { $(v).hidden = v !== view; });
+    ['homeView', 'quizView', 'resultsView', 'usersView', 'teamView', 'settingsView'].forEach((v) => { $(v).hidden = v !== view; });
     $('homeBtn').hidden = view === 'homeView';
     document.body.classList.toggle('sub', view !== 'homeView');
     window.scrollTo(0, 0);
@@ -791,7 +796,7 @@
 
 
   /* ---------- team: optimale samenstelling ---------- */
-  const APP_VERSION = 21;   // gelijk houden met de cache-naam in sw.js
+  const APP_VERSION = 22;   // gelijk houden met de cache-naam in sw.js
   const TEAM_SIZE = 5, MIN_TESTED = 20;   // minimaal aantal getoetste onderdelen (artiest/titel) om in het voorstel mee te doen
   const tm = { tab: 'sam', team: null, players: [], sel: [], off: new Set(), mode: 'share', sort: 'weak', maxP: 0 };
   const P0 = (x) => (x > 0 && x < 10 ? (Math.round(x * 10) / 10).toString().replace('.', ',') : Math.round(x)) + '%';
@@ -960,7 +965,7 @@
   $('teamMode').addEventListener('click', (e) => { const b = e.target.closest('button[data-m]'); if (b) { tm.mode = b.dataset.m; renderTeam(); } });
   $('teamSort').addEventListener('click', (e) => { const b = e.target.closest('button[data-s]'); if (b) { tm.sort = b.dataset.s; renderTeam(); } });
   $('menuBtn').addEventListener('click', (e) => {
-    e.stopPropagation();
+    e.stopPropagation(); closeUserMenu();
     const m = $('menuList'); m.hidden = !m.hidden; $('menuBtn').setAttribute('aria-expanded', String(!m.hidden));
   });
   document.addEventListener('click', () => { $('menuList').hidden = true; $('menuBtn').setAttribute('aria-expanded', 'false'); });
@@ -1035,7 +1040,8 @@
   });
 
   $('setLength').value = String(state.settings.length);
-  $('setYear').checked = !!state.settings.year;
+  $('setYear').checked = !!state.settings.year; $('setLoop').checked = !!state.settings.loop;
+  $('setLoop').addEventListener('change', (e) => { state.settings.loop = e.target.checked; touchState(); });
   $('setLength').addEventListener('change', (e) => { state.settings.length = Number(e.target.value); touchState(); });
   $('setYear').addEventListener('change', (e) => { state.settings.year = e.target.checked; touchState(); });
   $('resetBtn').addEventListener('click', () => {
@@ -1065,11 +1071,9 @@
   function renderAuth() {
     const cfg = window.T2K_FIREBASE;
     const ab = $('authBtn');
-    if (state.user) {   // ingelogd: alleen een uitlog-icoon (spaart ruimte)
-      ab.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4"/><path d="M16 8l4 4-4 4M20 12H9"/></svg>';
-      ab.classList.add('icon'); ab.setAttribute('aria-label', 'Uitloggen');
-      ab.title = 'Uitloggen' + (state.user.displayName || state.user.email ? ' (' + (state.user.displayName || state.user.email) + ')' : '');
-    } else { ab.textContent = 'Inloggen'; ab.classList.remove('icon'); ab.removeAttribute('aria-label'); ab.title = ''; }
+    const who = state.user && (state.user.displayName || state.user.email);
+    $('umAuth').textContent = state.user ? 'Uitloggen' : 'Inloggen';
+    ab.title = who ? 'Gebruikersmenu (' + who + ')' : 'Gebruikersmenu';
     if (!cfg) $('syncInfo').textContent = 'Inloggen is nog niet ingesteld (zie README). Voortgang staat alleen op dit apparaat.';
     else if (!state.user) $('syncInfo').textContent = 'Niet ingelogd: voortgang staat alleen op dit apparaat.';
   }
@@ -1088,7 +1092,7 @@
         if ('main' in rs) state.main = rs.main || null;
         fixRef();
         Object.assign(state.settings, rs.settings || {});
-        $('setLength').value = String(state.settings.length); $('setYear').checked = !!state.settings.year;
+        $('setLength').value = String(state.settings.length); $('setYear').checked = !!state.settings.year; $('setLoop').checked = !!state.settings.loop;
       }
       if (state.current && state.rounds.some((r) => r.id === state.current.id)) state.current = null;
       if (state.main && state.rounds.some((r) => r.id === state.main.id)) { if (state.current === state.main) state.current = null; state.main = null; }
@@ -1142,16 +1146,29 @@
     }
   }
 
-  $('authBtn').addEventListener('click', async () => {
+  function openSettings() {
+    stopChainTimer(); state.runId++; audio.pause();
+    if (state.phase === 'loading' || state.phase === 'guessing') state.phase = 'idle';
+    show('settingsView');
+  }
+  const closeUserMenu = () => { $('userMenu').hidden = true; $('authBtn').setAttribute('aria-expanded', 'false'); };
+  $('authBtn').addEventListener('click', (e) => {
+    e.stopPropagation(); $('menuList').hidden = true;
+    const m = $('userMenu'); m.hidden = !m.hidden; $('authBtn').setAttribute('aria-expanded', String(!m.hidden));
+  });
+  document.addEventListener('click', closeUserMenu);
+  $('userMenu').addEventListener('click', async (e) => {
+    const b = e.target.closest('button[data-um]'); if (!b) return;
+    closeUserMenu();
+    if (b.dataset.um === 'settings') { openSettings(); return; }
     authMsg(null);
     if (!window.T2K_FIREBASE) { authMsg(null, 'Inloggen is nog niet ingesteld. Zie de README voor de Firebase-stappen.'); return; }
     if (!state.sync) { authMsg(state.syncError || null, 'Inloggen kon niet laden. Ben je online? Ververs de pagina en probeer opnieuw.'); return; }
-    const btn = $('authBtn');
     try {
       if (state.user) { if (confirm('Uitloggen?')) await state.sync.signOut(); }
-      else { btn.disabled = true; btn.textContent = 'Bezig…'; await state.sync.signIn(); }
-    } catch (e) { authMsg(e, 'Inloggen mislukt.'); }
-    finally { btn.disabled = false; renderAuth(); }
+      else { b.disabled = true; b.textContent = 'Bezig…'; await state.sync.signIn(); }
+    } catch (err) { authMsg(err, 'Inloggen mislukt.'); }
+    finally { b.disabled = false; renderAuth(); }
   });
 
   /* ---------- start ---------- */
