@@ -60,7 +60,7 @@ Menu ☰ → **Team** (voor iedereen, ingelogd) heeft twee tabbladen: **Samenste
 
 ## The Chain
 
-Spelmodus **The Chain** (op de plek van "Voor wie"): een keten van 5 tot 7 nummers waarbij het laatste woord van elke titel het eerste woord van de volgende titel is (haakjes, "- Remastered" en leestekens tellen niet mee, hoofdletters en accenten ook niet). Bij elk nummer krijg je het beginwoord als hint; de keten bovenaan vult zich met de titels die je al hebt gehad.
+Spelmodus **The Chain** (op de plek van "Voor wie"): een keten van 5 tot 7 nummers waarbij het laatste woord van elke titel het eerste woord van de volgende titel is (haakjes, "- Remastered" en leestekens tellen niet mee, hoofdletters en accenten ook niet). Bovenaan staat de keten met je eigen antwoorden (aan te passen met ✎). Het goede antwoord zie je pas in de uitslag, het fragment hoor je één keer en 6 seconden na het einde ervan gaat de app vanzelf door (knop "Volgende" met countdown). Antwoorden uit The Chain tellen niet mee in je totaal, score of het team; ze staan alleen bij de ronde zelf.
 
 - De keten wordt bij het starten gemaakt uit een graaf van alle titels (`chainGraph`/`chainMake` in `stats.js`). Ongeveer 300 nummers kunnen een keten van minstens 5 beginnen, in totaal zijn er ruim 25.000 verschillende ketens van 5.
 - Zo min mogelijk herhaling: van 80 kandidaat-ketens wint die met de minste overlap met je laatste 15 ketens (die lees ik uit je eigen eerdere antwoorden, dus dit werkt ook over apparaten heen).

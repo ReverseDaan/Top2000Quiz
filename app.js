@@ -199,6 +199,16 @@
     if (audio.readyState >= 1) go(); else audio.addEventListener('loadedmetadata', go, { once: true });
   }
 
+  let chainTimer = null;
+  function stopChainTimer() { clearInterval(chainTimer); chainTimer = null; $('checkBtn').textContent = chainRound() ? 'Volgende' : 'Controleer'; }
+  function startChainCountdown() {   // 6 seconden na het einde van het fragment gaat de app vanzelf door
+    if (chainTimer) return; let n = 6;
+    const tick = () => { $('checkBtn').textContent = 'Volgende (' + n + ')'; };
+    tick();
+    chainTimer = setInterval(() => {
+      if (--n <= 0) { stopChainTimer(); if (state.phase === 'guessing') $('guessForm').requestSubmit(); } else tick();
+    }, 1000);
+  }
   const chainRound = () => !!state.current && state.current.mode === 'chain';
   function togglePlay() {
     if (state.phase !== 'guessing' && state.phase !== 'revealed') return;
@@ -212,14 +222,14 @@
 
   audio.addEventListener('play', () => { setPlayIcon(); if (state.phase === 'guessing') setStatus('Luister…'); });
   audio.addEventListener('pause', setPlayIcon);
-  audio.addEventListener('ended', () => { setPlayIcon(); if (state.phase === 'guessing') { if (chainRound()) { state.clipDone = true; $('playBtn').disabled = true; setStatus('Einde fragment · je kunt het niet opnieuw beluisteren'); } else setStatus('Einde fragment · tik ▶ voor herhalen'); } });
+  audio.addEventListener('ended', () => { setPlayIcon(); if (state.phase === 'guessing') { if (chainRound()) { state.clipDone = true; $('playBtn').disabled = true; startChainCountdown(); setStatus('Einde fragment · je kunt het niet opnieuw beluisteren'); } else setStatus('Einde fragment · tik ▶ voor herhalen'); } });
   audio.addEventListener('timeupdate', () => {
     if (state.phase !== 'guessing' && state.phase !== 'revealed') return;
     const el = audio.currentTime - state.clipStart;
     if (el >= state.clipLen) {
       audio.pause(); audio.currentTime = state.clipStart;
       $('barFill').style.width = '100%'; $('timeLabel').textContent = fmt(state.clipLen);
-      if (chainRound()) { state.clipDone = true; $('playBtn').disabled = true; setStatus('Einde fragment · je kunt het niet opnieuw beluisteren'); return; }
+      if (chainRound()) { state.clipDone = true; $('playBtn').disabled = true; startChainCountdown(); setStatus('Einde fragment · je kunt het niet opnieuw beluisteren'); return; }
       setStatus('Einde fragment · tik ▶ voor herhalen'); return;
     }
     $('barFill').style.width = Math.max(0, Math.min(100, (el / state.clipLen) * 100)) + '%';
@@ -300,7 +310,12 @@
     d.scrollTop = 0;
   }
 
-  function roundAnswers(id) { return state.answers.filter((a) => a.r === id); }
+  // The Chain-antwoorden tellen niet mee in totaal en score: ze staan alleen bij de ronde zelf (c.ans / rounds[].ans)
+  function roundAnswers(id) {
+    const c = state.current && state.current.id === id ? state.current : state.rounds.find((r) => r.id === id);
+    if (c && c.mode === 'chain') return c.ans || [];
+    return state.answers.filter((a) => a.r === id);
+  }
   function renderScore() { $('scoreTotal').textContent = state.answers.reduce((n, a) => n + (a.pt || 0), 0); }
   function renderLive() {
     const c = state.current;
@@ -331,9 +346,7 @@
     if (!okA && !okT && artist.trim() && title.trim() && M.matchArtist(title, s.a) && M.matchTitle(artist, s.t)) { okA = true; okT = true; }
     ans.ag = artist.trim(); ans.tg = title.trim(); ans.a = okA ? 1 : 0; ans.t = okT ? 1 : 0;
     ans.pt = (okA ? 1 : 0) + (okT ? 1 : 0) + (state.settings.year && ans.yo ? 1 : 0);
-    persistAnswers(); touchState();
-    if (state.sync && state.user) state.sync.pushAnswer(ans).catch(() => {});
-    renderScore();
+    touchState(); renderLive();
   }
   function renderChain() {
     const bar = $('chainBar'), c = state.current;
@@ -345,7 +358,7 @@
       if (an && state.chainEdit === p) return '<div class="cn edit" data-p="' + p + '"><input class="ea" value="' + S.esc(an.ag) + '" placeholder="Artiest" autocapitalize="off"><input class="et" value="' + S.esc(an.tg) + '" placeholder="Titel" autocapitalize="off"><button type="button" class="es">OK</button></div>';
       if (an) return '<button type="button" class="cn done" data-p="' + p + '" title="Tik om aan te passen"><b>' + S.esc(an.ag || '—') + '</b> – ' + S.esc(an.tg || '—') + ' <u>✎</u></button>';
       if (i < c.idx) return '<div class="cn skip">–</div>';
-      if (i === c.idx) return '<div class="cn now">' + (i ? 'Titel begint met «' + S.esc(S.chainWord(state.byP.get(c.order[i - 1]).t, 'last')) + '»' : 'Start van de keten') + '</div>';
+      if (i === c.idx) return '<div class="cn now">' + 'Nu aan de beurt' + '</div>';
       return '<div class="cn">?</div>';
     }).join('');
   }
@@ -555,7 +568,7 @@
       $('nextBtn').textContent = 'Opnieuw proberen'; $('nextBtn').hidden = false;
       return;
     }
-    state.phase = 'guessing'; state.clipDone = false; state.chainEdit = null;
+    state.phase = 'guessing'; state.clipDone = false; state.chainEdit = null; stopChainTimer();
     ['artist', 'title', 'year', 'checkBtn'].forEach((id) => { $(id).disabled = false; });
     $('playBtn').disabled = false; $('swapBtn').hidden = false;
     $('artist').focus({ preventScroll: true });
@@ -581,10 +594,16 @@
       yg: yearGiven ? Number(guess.year) : null, yo: yearGiven ? (okY ? 1 : 0) : null,
       ag: guess ? guess.artist.trim() : '', tg: guess ? guess.title.trim() : '', pt: pts, ts: ts, r: c.id
     };
-    state.answers.push(ans); state.lastId = ans.id; c.idx++;
-    persistAnswers(); touchState();
-    if (state.sync && state.user) state.sync.pushAnswer(ans).catch(() => {});
+    c.idx++;
+    if (c.mode === 'chain') (c.ans = c.ans || []).push(ans);   // niet in het totaal en niet naar het team
+    else {
+      state.answers.push(ans); state.lastId = ans.id;
+      persistAnswers();
+      if (state.sync && state.user) state.sync.pushAnswer(ans).catch(() => {});
+    }
+    touchState();
 
+    stopChainTimer();
     if (c.mode === 'chain') {   // The Chain: het goede antwoord blijft verborgen tot de uitslag
       audio.pause(); state.phase = 'revealed'; state.chainEdit = null; $('playBtn').disabled = true;
       $('result').hidden = true; $('swapBtn').hidden = true;
@@ -633,7 +652,7 @@
     if (c.claim && state.sync && state.user) state.sync.clearClaim(c.claim.id).catch(() => {});
     if (done) {
       if (isMain) state.main = null;
-      if (n) state.rounds.push({ id: c.id, mode: c.mode, values: c.values, label: c.label, start: c.start, end: Date.now() });
+      if (n) state.rounds.push({ id: c.id, mode: c.mode, values: c.values, label: c.label, start: c.start, end: Date.now(), ans: c.mode === 'chain' ? c.ans : undefined });
     }
     touchState();
     if (silent) return;
@@ -645,6 +664,7 @@
   }
 
   function goHome() {
+    stopChainTimer();
     state.runId++;                       // lopende zoekacties van deze ronde afbreken
     audio.pause();
     if (state.phase === 'loading' || state.phase === 'guessing') state.phase = 'idle';
@@ -715,7 +735,7 @@
 
 
   /* ---------- team: optimale samenstelling ---------- */
-  const APP_VERSION = 17;   // gelijk houden met de cache-naam in sw.js
+  const APP_VERSION = 18;   // gelijk houden met de cache-naam in sw.js
   const TEAM_SIZE = 5, MIN_TESTED = 20;   // minimaal aantal getoetste onderdelen (artiest/titel) om in het voorstel mee te doen
   const tm = { tab: 'sam', team: null, players: [], sel: [], off: new Set(), mode: 'share', sort: 'weak', maxP: 0 };
   const P0 = (x) => (x > 0 && x < 10 ? (Math.round(x * 10) / 10).toString().replace('.', ',') : Math.round(x)) + '%';
@@ -833,7 +853,7 @@
       el.querySelectorAll('[data-uscope]').forEach((b) => b.classList.toggle('on', b.dataset.uscope === u.scope));
       const st = u.data.state || {}, answers = u.data.answers, label = el.querySelector('.ulabel'), over = el.querySelector('.uover');
       if (u.scope === 'last') {
-        const all = (st.rounds || []).concat(st.main ? [st.main] : [], st.current && !st.current.ref ? [st.current] : []);
+        const all = (st.rounds || []).filter((x) => x.mode !== 'chain').concat(st.main ? [st.main] : [], st.current && !st.current.ref ? [st.current] : []);
         const rec = (x) => answers.reduce((m, y) => (y.r === x.id ? Math.max(m, y.ts || 0) : m), x.start);
         const rd = all.reduce((best, x) => (!best || rec(x) > rec(best) ? x : best), null);
         if (!rd) { label.textContent = 'Nog geen ronde gespeeld.'; over.innerHTML = overviewHtml([], {}); return; }
