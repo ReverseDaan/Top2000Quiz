@@ -73,3 +73,6 @@ Grapjesronde onder Decennium (eerste chip): de 5 meest beluisterde nummers van H
 
 ## Gebruikersmenu en instellingen
 Rechtsboven zit een gebruiker-icoon met een menu: **Instellingen** en **Inloggen/Uitloggen**. De instellingenpagina bevat de fragmentlengte (20 of 30 seconden), de optie **Fragment automatisch herhalen** (na het einde begint het fragment opnieuw; werkt niet bij The Chain), of het jaar meetelt en het wissen van de lokale voortgang.
+
+## Meerkeuze
+Instelling **Meerkeuze**: in de gewone rondes kies je artiest, titel en jaar uit 4 opties in plaats van te typen. De afleiders worden per nummer gegenereerd uit vergelijkbare nummers (`mcOptions` in `stats.js`): zelfde genre, dichtbij in jaar, zelfde type zang en vergelijkbare bekendheid (positie). Meerkeuze-antwoorden staan alleen bij de ronde (`ans` van de ronde) en tellen niet mee in score, totaaloverzicht en team. Niet beschikbaar bij The Chain en Tuvaanse keelzang.

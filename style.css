@@ -419,3 +419,15 @@ html[data-theme="avatar"] .deco::after { content: ""; position: absolute; left: 
 .popmenu.right { left: auto; right: 0; }
 #authBtn.icon { padding: 7px 9px; line-height: 0; }
 #settingsView .settings { display: flex; flex-direction: column; gap: 14px; }
+
+/* Meerkeuze */
+#guessForm.mc > label { display: none; }
+#mcBox { display: flex; flex-direction: column; gap: 12px; margin: 4px 0 10px; }
+.mcg { border: 0; margin: 0; padding: 0; }
+.mcg legend { padding: 0 0 4px; font-weight: 700; font-size: .9rem; }
+.mco { display: grid; grid-template-columns: 1fr; gap: 6px; }
+.mcg[data-f="year"] .mco { grid-template-columns: repeat(4, 1fr); }
+.mcb { text-align: left; padding: 10px 12px; border: var(--bw) solid var(--line); border-radius: 12px; background: transparent; color: var(--text); font: inherit; cursor: pointer; overflow-wrap: anywhere; }
+.mcg[data-f="year"] .mcb { text-align: center; }
+.mcb.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
+.mcb:disabled { opacity: .75; cursor: default; }

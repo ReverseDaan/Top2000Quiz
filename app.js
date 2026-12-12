@@ -12,7 +12,7 @@
 
   const state = {
     songs: [], byP: new Map(), meta: {},
-    settings: Object.assign({ length: 30, year: true, loop: false }, store.get('settings', {})),
+    settings: Object.assign({ length: 30, year: true, loop: false, mc: false }, store.get('settings', {})),
     answers: store.get('answers', []), rounds: store.get('rounds', []), current: store.get('current', null),
     stateUpdated: store.get('stateUpdated', 0), main: store.get('main', null),
     mode: 'all', values: [], scope: 'round', homeScope: store.get('homeScope', 'total'), resScope: 'round', resultId: null, resultNote: '',
@@ -319,7 +319,8 @@
   function roundAnswers(id) {
     const c = state.current && state.current.id === id ? state.current : state.rounds.find((r) => r.id === id);
     if (localAns(c)) return c.ans || [];
-    return state.answers.filter((a) => a.r === id);
+    const mine = state.answers.filter((a) => a.r === id);
+    return c && c.ans && c.ans.length ? mine.concat(c.ans).sort((x, y) => x.ts - y.ts) : mine;   // + meerkeuze-antwoorden (tellen niet mee)
   }
   function renderScore() { $('scoreTotal').textContent = state.answers.reduce((n, a) => n + (a.pt || 0), 0); }
   function renderLive() {
@@ -553,6 +554,21 @@
     return state.byP.get(c.order[c.idx]);
   }
 
+  const useMc = () => !!state.settings.mc && !!state.current && !localAns(state.current);
+  function renderMc() {
+    const box = $('mcBox'), on = state.mcOn;
+    $('guessForm').classList.toggle('mc', on); box.hidden = !on;
+    if (!on) { box.innerHTML = ''; return; }
+    const o = S.mcOptions(state.songs, state.song), grp = (f, label, arr) => '<fieldset class="mcg" data-f="' + f + '"><legend>' + label + '</legend><div class="mco">' +
+      arr.map((v) => '<button type="button" class="mcb" data-v="' + S.esc(String(v)) + '">' + S.esc(String(v)) + '</button>').join('') + '</div></fieldset>';
+    box.innerHTML = grp('artist', 'Artiest', o.artists) + grp('title', 'Titel', o.titles) + grp('year', 'Jaar <small>(optioneel)</small>', o.years);
+  }
+  $('mcBox').addEventListener('click', (e) => {
+    const b = e.target.closest('button.mcb'); if (!b || state.phase !== 'guessing') return;
+    const g = b.closest('.mcg'), on = !b.classList.contains('on');
+    g.querySelectorAll('.mcb').forEach((x) => x.classList.remove('on'));
+    b.classList.toggle('on', on); $(g.dataset.f).value = on ? b.dataset.v : '';
+  });
   async function nextRound() {
     if (state.phase === 'loading' || !state.current) return;
     if (state.current.idx >= state.current.order.length) { finishRound(false, true); return; }
@@ -564,6 +580,7 @@
     ['artist', 'title', 'year', 'checkBtn'].forEach((id) => { $(id).disabled = true; });
     audio.pause();
     ['artist', 'title', 'year'].forEach((id) => { $(id).value = ''; });
+    $('mcBox').querySelectorAll('button').forEach((x) => { x.disabled = true; x.classList.remove('on'); });
     setStatus('Fragment zoeken…');
 
     let ok = false;
@@ -589,7 +606,8 @@
     state.phase = 'guessing'; state.clipDone = false; state.chainEdit = null; stopChainTimer();
     ['artist', 'title', 'year', 'checkBtn'].forEach((id) => { $(id).disabled = false; });
     $('playBtn').disabled = false; $('swapBtn').hidden = false;
-    $('artist').focus({ preventScroll: true });
+    state.mcOn = useMc(); renderMc();
+    if (!state.mcOn) $('artist').focus({ preventScroll: true });
     setStatus('Luister…');
     renderLive();
     startClip();
@@ -613,7 +631,8 @@
       ag: guess ? guess.artist.trim() : '', tg: guess ? guess.title.trim() : '', pt: pts, ts: ts, r: c.id
     };
     c.idx++;
-    if (localAns(c)) (c.ans = c.ans || []).push(ans);   // niet in het totaal en niet naar het team
+    if (state.mcOn) ans.mc = 1;
+    if (localAns(c) || state.mcOn) (c.ans = c.ans || []).push(ans);   // niet in het totaal en niet naar het team
     else {
       state.answers.push(ans); state.lastId = ans.id;
       persistAnswers();
@@ -632,6 +651,7 @@
       else nextRound();
       return;
     }
+    $('mcBox').querySelectorAll('button').forEach((x) => { x.disabled = true; });
     $('revTitle').textContent = s.t; $('revArtist').textContent = s.a;
     $('revMeta').textContent = s.y + ' · positie ' + s.p + ' in de Top 2000 ' + (state.meta.edition || '');
     const img = $('cover');
@@ -713,7 +733,7 @@
     if (c.claim && state.sync && state.user) state.sync.clearClaim(c.claim.id).catch(() => {});
     if (done) {
       if (isMain) state.main = null;
-      if (n) state.rounds.push({ id: c.id, mode: c.mode, values: c.values, label: c.label, start: c.start, end: Date.now(), ans: localAns(c) ? c.ans : undefined, order: c.mode === 'chain' ? c.order : undefined });
+      if (n) state.rounds.push({ id: c.id, mode: c.mode, values: c.values, label: c.label, start: c.start, end: Date.now(), ans: c.ans, order: c.mode === 'chain' ? c.order : undefined });
     }
     touchState();
     if (silent) return;
@@ -796,7 +816,7 @@
 
 
   /* ---------- team: optimale samenstelling ---------- */
-  const APP_VERSION = 22;   // gelijk houden met de cache-naam in sw.js
+  const APP_VERSION = 23;   // gelijk houden met de cache-naam in sw.js
   const TEAM_SIZE = 5, MIN_TESTED = 20;   // minimaal aantal getoetste onderdelen (artiest/titel) om in het voorstel mee te doen
   const tm = { tab: 'sam', team: null, players: [], sel: [], off: new Set(), mode: 'share', sort: 'weak', maxP: 0 };
   const P0 = (x) => (x > 0 && x < 10 ? (Math.round(x * 10) / 10).toString().replace('.', ',') : Math.round(x)) + '%';
@@ -1043,6 +1063,8 @@
   $('setYear').checked = !!state.settings.year; $('setLoop').checked = !!state.settings.loop;
   $('setLoop').addEventListener('change', (e) => { state.settings.loop = e.target.checked; touchState(); });
   $('setLength').addEventListener('change', (e) => { state.settings.length = Number(e.target.value); touchState(); });
+  $('setMc').checked = !!state.settings.mc;
+  $('setMc').addEventListener('change', (e) => { state.settings.mc = e.target.checked; touchState(); });
   $('setYear').addEventListener('change', (e) => { state.settings.year = e.target.checked; touchState(); });
   $('resetBtn').addEventListener('click', () => {
     if (!confirm('Alle voortgang op dit apparaat wissen?' + (state.user ? ' Opgeslagen voortgang in je account komt bij het volgende inloggen terug.' : ''))) return;
@@ -1092,7 +1114,7 @@
         if ('main' in rs) state.main = rs.main || null;
         fixRef();
         Object.assign(state.settings, rs.settings || {});
-        $('setLength').value = String(state.settings.length); $('setYear').checked = !!state.settings.year; $('setLoop').checked = !!state.settings.loop;
+        $('setLength').value = String(state.settings.length); $('setYear').checked = !!state.settings.year; $('setLoop').checked = !!state.settings.loop; $('setMc').checked = !!state.settings.mc;
       }
       if (state.current && state.rounds.some((r) => r.id === state.current.id)) state.current = null;
       if (state.main && state.rounds.some((r) => r.id === state.main.id)) { if (state.current === state.main) state.current = null; state.main = null; }

@@ -469,8 +469,32 @@
   }
   const chainWord = (title, which) => { const t = chainTokens(title); return t.length ? t[which === 'first' ? 0 : t.length - 1].raw : ''; };
 
+  /* ---------- Meerkeuze: opties voor artiest, titel en jaar ----------
+     Afleiders komen uit vergelijkbare nummers: zelfde genre, dichtbij in jaar, zelfde type zang (g) en vergelijkbare bekendheid (positie). */
+  function mcOptions(songs, song, rnd) {
+    rnd = rnd || Math.random;
+    const norm = (x) => String(x).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const sim = (t) => (t.gn && t.gn === song.gn ? 3 : 0) + Math.max(0, 3 - Math.abs(t.y - song.y) / 4) + (t.g === song.g ? 1 : 0)
+      + 1.5 * (1 - Math.min(1, Math.abs(t.p - song.p) / 600)) + rnd() * 1.5;
+    const ranked = songs.filter((t) => t.p !== song.p).map((t) => [sim(t), t]).sort((x, y) => y[0] - x[0]).map((x) => x[1]);
+    const pick = (key, correct) => {
+      const seen = new Set([norm(correct)]), out = [];
+      for (const t of ranked) { const k = norm(t[key]); if (k && !seen.has(k)) { seen.add(k); out.push(t[key]); if (out.length === 3) break; } }
+      return out;
+    };
+    const shuf = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+    const years = new Set([song.y]);
+    for (const t of ranked) { if (years.size >= 4) break; if (Math.abs(t.y - song.y) <= 8) years.add(t.y); }
+    for (let d = 1; years.size < 4; d++) { years.add(song.y + d); if (years.size < 4) years.add(song.y - d); }
+    return {
+      artists: shuf([song.a].concat(pick('a', song.a))),
+      titles: shuf([song.t].concat(pick('t', song.t))),
+      years: Array.from(years).sort((x, y) => x - y)
+    };
+  }
+
   return {
-    chainTokens: chainTokens, chainGraph: chainGraph, chainMake: chainMake, chainWord: chainWord,
+    mcOptions: mcOptions, chainTokens: chainTokens, chainGraph: chainGraph, chainMake: chainMake, chainWord: chainWord,
     knownFrom: knownFrom, knownEncode: knownEncode, knownDecode: knownDecode, knownUnion: knownUnion, knownCount: knownCount, modelFit: modelFit, modelSteps: modelSteps, modelRank: modelRank, modelAuto: modelAuto, modelBacktest: modelBacktest,
     mergeBest: mergeBest, groupStats: groupStats, groupBarsHtml: groupBarsHtml,
     relativeByYear: relativeByYear, relativePlotSvg: relativePlotSvg,
