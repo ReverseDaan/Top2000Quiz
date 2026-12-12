@@ -471,14 +471,50 @@
 
   /* ---------- Meerkeuze: opties voor artiest, titel en jaar ----------
      Afleiders komen uit vergelijkbare nummers: zelfde genre, dichtbij in jaar, zelfde type zang (g) en vergelijkbare bekendheid (positie). */
+
+  /* ---------- Taal van een titel (woordlijsten; null = niet te bepalen) ---------- */
+  const LW = {
+    nl: 'de het een ik jij jou jouw mijn wij jullie niet geen nooit altijd wat waar maar dat ook nog zo hoe dan toch wel naar bij voor van met aan uit liefde leven hart dag alles weer samen mooi zon regen vrouw kleine ga kom heb ben bent zijn wordt laat blijf weet zal wil gaat komt heeft zou ons onze hou houd dromen droom vannacht vandaag morgen gisteren lieve mensen wereld oog ogen thuis zonder tussen tegen omdat want als ze hij wie nu lang bang jong oud nieuw groot lief nacht blauw rood zwart wit zomer winter lente herfst huis straat stad land zee boven onder achter naast hier daar weg terug opnieuw heel veel meer mee oude oud nieuwe grote dochter dochters vader moeder zoon broer zus vriend vrienden vriendin sterren sterrenstof dorp regenboog verlangen gevoel verdriet pijn tranen lachen huilen zingen dansen spelen zoeken vinden geven nemen maken doen zeg zie ziet kijk hoor luister denk voel loop leef sta zit lig ja nee hoi doei goedemorgen avond ochtend middag week jaar tijd eeuwig zeker misschien bijna alleen dichtbij ver vol leeg stil zacht warm koud snel langzaam waarheid lichtje branden afscheid nemen bestemming wind'.split(' '),
+    en: 'the you your youre i im ill ive my me we love baby girl boy dont cant wont aint it its is of to and on all no not with for just like one time night heart man woman want need got get go be will can never always down up tonight world life feel know say see run dance dancing rock roll song music dream dreams day way home back again away out over into from when where what why how who this that there here they them he she him her us our his baby oh yeah hey fire rain sun moon sky eyes eye blue red black white gold summer winter river road city town street king queen god hell heaven lonely alone tonight forever together best good bad little big long old new young free crazy wild sweet'.split(' '),
+    de: 'ich du nicht und der die das ein eine mein dein liebe mich dich ist wir sie was wenn auch nacht mir dir ihr er es von mit für auf aus bei nach über unter zwischen immer nie wieder heute morgen leben herz welt traum träume stadt'.split(' '),
+    fr: 'je tu le la les des du un une mon ma pas ne est que qui pour avec dans sur amour moi toi nous vous plus ça ce cette mes tes ses où et au aux sans sous vie coeur nuit jour toujours jamais encore tout tous'.split(' '),
+    es: 'el los las una mi yo te por con para que amor corazón vida quiero contigo bailando noche día siempre nunca todo esta este eso del al más como cuando donde'.split(' ')
+  };
+  const LS = {}; Object.keys(LW).forEach((k) => { LS[k] = new Set(LW[k]); });
+  function langOf(title) {
+    const words = String(title).replace(/\(.*?\)|\[.*?\]/g, ' ').toLowerCase().replace(/[’']/g, '').split(/[^a-zà-ÿœ]+/).filter(Boolean);
+    const sc = { nl: 0, en: 0, de: 0, fr: 0, es: 0 };
+    words.forEach((w) => { for (const k in LS) if (LS[k].has(w)) sc[k] += 1; });
+    if (/ij|ë/.test(title.toLowerCase())) sc.nl += 0.5;
+    if (/[éèêçœ]/.test(title.toLowerCase())) sc.fr += 1;
+    if (/[ßäöü]/.test(title.toLowerCase())) sc.de += 1;
+    if (/[ñ¿¡]/.test(title.toLowerCase())) sc.es += 1;
+    const r = Object.keys(sc).sort((x, y) => sc[y] - sc[x]);
+    return sc[r[0]] > 0 && sc[r[0]] > sc[r[1]] ? r[0] : null;
+  }
+  // Taal per nummer: uit de titel, anders uit de andere nummers van dezelfde artiest
+  const langCache = new WeakMap();
+  function songLangs(songs) {
+    if (langCache.has(songs)) return langCache.get(songs);
+    const normA = (x) => String(x).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const own = new Map(), perArtist = new Map();
+    songs.forEach((t) => {
+      const l = langOf(t.t); own.set(t.p, l);
+      if (l) { const k = normA(t.a), c = perArtist.get(k) || {}; c[l] = (c[l] || 0) + 1; perArtist.set(k, c); }
+    });
+    const artistLang = (a) => { const c = perArtist.get(normA(a)); if (!c) return null; const r = Object.keys(c).sort((x, y) => c[y] - c[x]); return r.length > 1 && c[r[0]] === c[r[1]] ? null : r[0]; };
+    const res = { of: (t) => own.get(t.p) || artistLang(t.a), artist: artistLang };
+    langCache.set(songs, res); return res;
+  }
+
   // Kiest tot 4 titels uit een lijst nummers van één artiest. Bij de goede artiest staat het goede nummer erbij;
   // bij een andere artiest komt nooit (een variant van) het goede nummer voor.
-  function mcPick(pool, song, isRight, rnd) {
+  function mcPick(pool, song, isRight, rnd, lang) {
     rnd = rnd || Math.random;
     const norm = (x) => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '') || String(x).toLowerCase().trim();
     const ck = norm(song.t), seen = new Set([ck]), out = isRight ? [song.t] : [];
     const clash = (k) => k === ck || (k.length >= 6 && ck.length >= 6 && (k.includes(ck) || ck.includes(k)));
-    const cand = pool.filter((t) => { const k = norm(t); return k && !clash(k); });
+    const cand = pool.filter((t) => { const k = norm(t); if (!k || clash(k)) return false; const l = lang && langOf(t); return !(l && l !== lang); });   // alleen titels in dezelfde taal als het nummer
     for (let i = cand.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [cand[i], cand[j]] = [cand[j], cand[i]]; }
     for (const t of cand) { if (out.length >= 4) break; const k = norm(t); if (!seen.has(k)) { seen.add(k); out.push(t); } }
     for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
@@ -487,9 +523,10 @@
   function mcOptions(songs, song, rnd) {
     rnd = rnd || Math.random;
     const norm = (x) => String(x).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const L = songLangs(songs), sl = L.of(song), alang = (t) => L.artist(t.a) || L.of(t);
     const sim = (t) => (t.gn && t.gn === song.gn ? 3 : 0) + Math.max(0, 3 - Math.abs(t.y - song.y) / 4) + (t.g === song.g ? 1 : 0)
-      + 1.5 * (1 - Math.min(1, Math.abs(t.p - song.p) / 600)) + rnd() * 1.5;
-    const ranked = songs.filter((t) => t.p !== song.p).map((t) => [sim(t), t]).sort((x, y) => y[0] - x[0]).map((x) => x[1]);
+      + 1.5 * (1 - Math.min(1, Math.abs(t.p - song.p) / 600)) + (sl && alang(t) === sl ? 2 : 0) + rnd() * 1.5;
+    const ranked = songs.filter((t) => t.p !== song.p && !(sl && alang(t) && alang(t) !== sl)).map((t) => [sim(t), t]).sort((x, y) => y[0] - x[0]).map((x) => x[1]);
     const shuf = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
     const byArtist = new Map(); songs.forEach((t) => { const k = norm(t.a); if (!byArtist.has(k)) byArtist.set(k, []); byArtist.get(k).push(t); });
     const cnt = (a) => Math.min(4, (byArtist.get(norm(a)) || []).length);
@@ -503,11 +540,11 @@
     const years = new Set([song.y]);
     for (const t of ranked) { if (years.size >= 4) break; if (Math.abs(t.y - song.y) <= 8) years.add(t.y); }
     for (let d = 1; years.size < 4; d++) { years.add(song.y + d); if (years.size < 4) years.add(song.y - d); }
-    return { artists: artists, ownFor: ownFor, years: Array.from(years).sort((x, y) => x - y) };
+    return { artists: artists, ownFor: ownFor, lang: sl, years: Array.from(years).sort((x, y) => x - y) };
   }
 
   return {
-    mcOptions: mcOptions, mcPick: mcPick, chainTokens: chainTokens, chainGraph: chainGraph, chainMake: chainMake, chainWord: chainWord,
+    mcOptions: mcOptions, mcPick: mcPick, langOf: langOf, songLangs: songLangs, chainTokens: chainTokens, chainGraph: chainGraph, chainMake: chainMake, chainWord: chainWord,
     knownFrom: knownFrom, knownEncode: knownEncode, knownDecode: knownDecode, knownUnion: knownUnion, knownCount: knownCount, modelFit: modelFit, modelSteps: modelSteps, modelRank: modelRank, modelAuto: modelAuto, modelBacktest: modelBacktest,
     mergeBest: mergeBest, groupStats: groupStats, groupBarsHtml: groupBarsHtml,
     relativeByYear: relativeByYear, relativePlotSvg: relativePlotSvg,

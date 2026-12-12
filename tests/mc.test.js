@@ -28,3 +28,18 @@ test('meerkeuze: titels komen alleen uit de lijst van de gekozen artiest, zonder
   }
   assert.equal(S.mcPick(['Alleen Dit'], s, false).length, 1);
 });
+
+test('taal: titels en artiesten van meerkeuze sluiten aan bij de taal van het nummer', () => {
+  assert.equal(S.langOf('Ik Leef Niet Meer Voor Jou'), 'nl');
+  assert.equal(S.langOf("Don't Stop Believin'"), 'en');
+  assert.equal(S.langOf('Je Ne Regrette Rien'), 'fr');
+  assert.equal(S.langOf('Alie'), null);
+  const L = S.songLangs(songs); let bad = 0, n = 0;
+  for (let i = 0; i < 400; i++) {
+    const s = songs[Math.floor(Math.random() * songs.length)], sl = L.of(s); if (!sl) continue;
+    S.mcOptions(songs, s).artists.filter((a) => a !== s.a).forEach((a) => { n++; const al = L.artist(a); if (al && al !== sl) bad++; });
+  }
+  assert.equal(bad, 0, bad + ' van ' + n + ' afleiders in een andere taal');
+  const q = { p: 1, t: 'Radio Ga Ga', a: 'Queen', y: 1984 };
+  for (let i = 0; i < 30; i++) assert.ok(S.mcPick(['Ik Hou Van Jou', 'Zonder Jou', 'Killer Queen', 'Under Pressure', 'Somebody To Love', 'Bicycle Race'], q, true, null, 'en').every((t) => !/jou/i.test(t)));
+});

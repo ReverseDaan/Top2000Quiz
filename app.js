@@ -608,7 +608,7 @@
       box.innerHTML = '<p class="hint">Nummers van ' + S.esc(art) + ' laden…</p>';
       const r = await artistTitles(art);
       if (state.song !== song || $('artist').value !== art) return;   // intussen iets anders gekozen
-      const list = S.mcPick(state.mcOpt.ownFor[art].concat(r.titles), song, art === song.a);
+      const list = S.mcPick(state.mcOpt.ownFor[art].concat(r.titles), song, art === song.a, null, state.mcOpt.lang);
       if (r.ok) state.mcLists[art] = list;
       else if (list.length < 4) {
         box.innerHTML = '<p class="hint">Titels laden mislukt.</p><button type="button" class="linkbtn" id="mcRetry">Opnieuw proberen</button>';
@@ -890,7 +890,7 @@
 
 
   /* ---------- team: optimale samenstelling ---------- */
-  const APP_VERSION = 26;   // gelijk houden met de cache-naam in sw.js
+  const APP_VERSION = 27;   // gelijk houden met de cache-naam in sw.js
   const TEAM_SIZE = 5, MIN_TESTED = 20;   // minimaal aantal getoetste onderdelen (artiest/titel) om in het voorstel mee te doen
   const tm = { tab: 'sam', team: null, players: [], sel: [], off: new Set(), mode: 'share', sort: 'weak', maxP: 0 };
   const P0 = (x) => (x > 0 && x < 10 ? (Math.round(x * 10) / 10).toString().replace('.', ',') : Math.round(x)) + '%';
