@@ -6,7 +6,7 @@ test('meerkeuze: 4 unieke opties met het goede antwoord erbij', () => {
     const s = songs[Math.floor(Math.random() * songs.length)], o = S.mcOptions(songs, s);
     for (const k of ['artists', 'years']) { assert.equal(o[k].length, 4, k); assert.equal(new Set(o[k]).size, 4, k); }
     assert.ok(o.artists.includes(s.a) && o.years.includes(s.y));
-    o.artists.forEach((a) => { const t = o.titlesFor[a]; assert.equal(t.length, 4); assert.equal(new Set(t).size, 4); assert.equal(t.includes(s.t), a === s.a); });
+    o.artists.forEach((a) => { const t = S.mcPick(o.ownFor[a].concat(['x1', 'x2', 'x3', 'x4']), s, a === s.a); assert.equal(t.length, 4); assert.equal(new Set(t).size, 4); assert.equal(t.includes(s.t), a === s.a); });
   }
 });
 test('meerkeuze: afleiders zijn vergelijkbaar (genre en tijd)', () => {
@@ -18,11 +18,13 @@ test('meerkeuze: afleiders zijn vergelijkbaar (genre en tijd)', () => {
   }
   assert.ok(near / n > 0.95, 'jaren dichtbij ' + near / n); assert.ok(same / 600 > 0.5, 'zelfde genre ' + same / 600);
 });
-test('meerkeuze: titels van een afleider-artiest zijn echt van die artiest als hij genoeg nummers heeft', () => {
-  const s = songs.find((x) => x.a === 'Queen'), o = S.mcOptions(songs, s);
-  const own = new Set(songs.filter((x) => x.a === 'Queen').map((x) => x.t));
-  assert.ok(o.titlesFor['Queen'].every((t) => own.has(t)));
-  o.artists.filter((a) => a !== 'Queen' && songs.filter((x) => x.a === a).length >= 4).forEach((a) => {
-    const mine = new Set(songs.filter((x) => x.a === a).map((x) => x.t)); assert.ok(o.titlesFor[a].every((t) => mine.has(t)));
-  });
+test('meerkeuze: titels komen alleen uit de lijst van de gekozen artiest, zonder varianten van het goede nummer', () => {
+  const s = { p: 1, t: 'Bohemian Rhapsody', a: 'Queen', y: 1975 };
+  const pool = ['Bohemian Rhapsody (Live)', 'Under Pressure', 'Radio Ga Ga', 'Bohemian Rhapsody', 'Killer Queen', 'Somebody To Love'];
+  for (let i = 0; i < 50; i++) {
+    const r = S.mcPick(pool, s, true), w = S.mcPick(pool, s, false);
+    assert.equal(r.length, 4); assert.ok(r.includes('Bohemian Rhapsody')); assert.ok(r.every((x) => x === s.t || pool.includes(x)));
+    assert.equal(w.length, 4); assert.ok(w.every((x) => !/bohemian/i.test(x) && pool.includes(x)));
+  }
+  assert.equal(S.mcPick(['Alleen Dit'], s, false).length, 1);
 });

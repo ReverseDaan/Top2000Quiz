@@ -556,16 +556,43 @@
 
   const useMc = () => !!state.settings.mc && !!state.current && !localAns(state.current);
   const mcBtns = (arr) => arr.map((v) => '<button type="button" class="mcb" data-v="' + S.esc(String(v)) + '">' + S.esc(String(v)) + '</button>').join('');
-  const mcTitles = () => {   // titels horen bij de gekozen artiest; zonder artiest zijn er geen
-    const art = $('artist').value, t = state.mcOpt && state.mcOpt.titlesFor[art];
+  // Nummers van een artiest, ook buiten de Top 2000 (Deezer). Mislukt het ophalen, dan blijven de nummers uit de Top 2000 over.
+  const poolCache = new Map();
+  function artistTitles(name) {
+    if (poolCache.has(name)) return poolCache.get(name);
+    const nm = (x) => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const first = name.split(/\s*(?:&|,|\/|\+|\bfeaturing\b|\bfeat\b\.?|\bft\b\.?|\bvs\b\.?)\s*/i)[0] || name;
+    const p = jsonp('https://api.deezer.com/search?limit=60&q=' + encodeURIComponent('artist:"' + first + '"')).then((res) => {
+      const out = [], seen = new Set();
+      for (const r of (res && res.data) || []) {
+        if (!r.artist || (nm(r.artist.name) !== nm(name) && nm(r.artist.name) !== nm(first))) continue;
+        const t = cleanTitle(r.title_short || r.title), k = nm(t);
+        if (k && !seen.has(k)) { seen.add(k); out.push(t); }
+      }
+      return out;
+    }).catch(() => []);
+    poolCache.set(name, p);
+    return p;
+  }
+  async function mcTitles() {   // titels horen bij de gekozen artiest; zonder artiest zijn er geen
+    const art = $('artist').value, song = state.song, box = $('mcTitles');
     $('title').value = '';
-    $('mcTitles').innerHTML = t ? mcBtns(t) : '<p class="hint">Kies eerst een artiest.</p>';
-  };
+    if (!art || !state.mcOpt) { box.innerHTML = '<p class="hint">Kies eerst een artiest.</p>'; return; }
+    if (!state.mcLists[art]) {
+      box.innerHTML = '<p class="hint">Nummers van ' + S.esc(art) + ' laden…</p>';
+      const online = await artistTitles(art);
+      if (state.song !== song || $('artist').value !== art) return;   // intussen iets anders gekozen
+      state.mcLists[art] = S.mcPick(state.mcOpt.ownFor[art].concat(online), song, art === song.a);
+    }
+    const l = state.mcLists[art];
+    box.innerHTML = l.length ? mcBtns(l) : '<p class="hint">Geen andere nummers van deze artiest gevonden.</p>';
+  }
   function renderMc() {
     const box = $('mcBox'), on = state.mcOn;
     $('guessForm').classList.toggle('mc', on); box.hidden = !on;
     if (!on) { box.innerHTML = ''; return; }
-    const o = state.mcOpt = S.mcOptions(state.songs, state.song);
+    const o = state.mcOpt = S.mcOptions(state.songs, state.song); state.mcLists = {};
+    o.artists.forEach(artistTitles);   // alvast ophalen
     box.innerHTML = '<fieldset class="mcg" data-f="artist"><legend>Artiest</legend><div class="mco">' + mcBtns(o.artists) + '</div></fieldset>' +
       '<fieldset class="mcg" data-f="title"><legend>Titel</legend><div class="mco" id="mcTitles"></div></fieldset>' +
       '<fieldset class="mcg" data-f="year"><legend>Jaar <small>(optioneel)</small></legend><div class="mco">' + mcBtns(o.years) + '</div></fieldset>';
@@ -825,7 +852,7 @@
 
 
   /* ---------- team: optimale samenstelling ---------- */
-  const APP_VERSION = 24;   // gelijk houden met de cache-naam in sw.js
+  const APP_VERSION = 25;   // gelijk houden met de cache-naam in sw.js
   const TEAM_SIZE = 5, MIN_TESTED = 20;   // minimaal aantal getoetste onderdelen (artiest/titel) om in het voorstel mee te doen
   const tm = { tab: 'sam', team: null, players: [], sel: [], off: new Set(), mode: 'share', sort: 'weak', maxP: 0 };
   const P0 = (x) => (x > 0 && x < 10 ? (Math.round(x * 10) / 10).toString().replace('.', ',') : Math.round(x)) + '%';

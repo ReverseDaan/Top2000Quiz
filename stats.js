@@ -471,6 +471,19 @@
 
   /* ---------- Meerkeuze: opties voor artiest, titel en jaar ----------
      Afleiders komen uit vergelijkbare nummers: zelfde genre, dichtbij in jaar, zelfde type zang (g) en vergelijkbare bekendheid (positie). */
+  // Kiest tot 4 titels uit een lijst nummers van één artiest. Bij de goede artiest staat het goede nummer erbij;
+  // bij een andere artiest komt nooit (een variant van) het goede nummer voor.
+  function mcPick(pool, song, isRight, rnd) {
+    rnd = rnd || Math.random;
+    const norm = (x) => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const ck = norm(song.t), seen = new Set([ck]), out = isRight ? [song.t] : [];
+    const clash = (k) => k === ck || (k.length >= 6 && ck.length >= 6 && (k.includes(ck) || ck.includes(k)));
+    const cand = pool.filter((t) => { const k = norm(t); return k && !clash(k); });
+    for (let i = cand.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [cand[i], cand[j]] = [cand[j], cand[i]]; }
+    for (const t of cand) { if (out.length >= 4) break; const k = norm(t); if (!seen.has(k)) { seen.add(k); out.push(t); } }
+    for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
+    return out;
+  }
   function mcOptions(songs, song, rnd) {
     rnd = rnd || Math.random;
     const norm = (x) => String(x).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -484,23 +497,17 @@
     const seenA = new Set([norm(song.a)]), same = [], other = [];
     for (const t of ranked) { const k = norm(t.a); if (!k || seenA.has(k)) continue; seenA.add(k); (cnt(t.a) === cnt(song.a) ? same : other).push(t.a); }
     const artists = shuf([song.a].concat(same.concat(other).slice(0, 3)));
-    // titels per artiest: 4 nummers van die artiest (aangevuld met vergelijkbare titels als hij er minder heeft); het goede nummer hoort alleen bij de goede artiest
-    const titlesFor = {};
-    artists.forEach((art) => {
-      const own = shuf((byArtist.get(norm(art)) || []).filter((t) => t.p !== song.p && norm(t.t) !== norm(song.t)).map((t) => t.t));
-      const isRight = art === song.a, list = isRight ? [song.t] : [], seen = new Set(list.map(norm));
-      for (const t of own) { if (list.length >= 4) break; if (!seen.has(norm(t))) { seen.add(norm(t)); list.push(t); } }
-      for (const t of ranked) { if (list.length >= 4) break; const k = norm(t.t); if (k && !seen.has(k) && k !== norm(song.t)) { seen.add(k); list.push(t.t); } }
-      titlesFor[art] = shuf(list);
-    });
+    // nummers van elke artiest uit de Top 2000 (aangevuld met een online lijst van die artiest in de app)
+    const ownFor = {};
+    artists.forEach((art) => { ownFor[art] = (byArtist.get(norm(art)) || []).filter((t) => t.p !== song.p).map((t) => t.t); });
     const years = new Set([song.y]);
     for (const t of ranked) { if (years.size >= 4) break; if (Math.abs(t.y - song.y) <= 8) years.add(t.y); }
     for (let d = 1; years.size < 4; d++) { years.add(song.y + d); if (years.size < 4) years.add(song.y - d); }
-    return { artists: artists, titlesFor: titlesFor, years: Array.from(years).sort((x, y) => x - y) };
+    return { artists: artists, ownFor: ownFor, years: Array.from(years).sort((x, y) => x - y) };
   }
 
   return {
-    mcOptions: mcOptions, chainTokens: chainTokens, chainGraph: chainGraph, chainMake: chainMake, chainWord: chainWord,
+    mcOptions: mcOptions, mcPick: mcPick, chainTokens: chainTokens, chainGraph: chainGraph, chainMake: chainMake, chainWord: chainWord,
     knownFrom: knownFrom, knownEncode: knownEncode, knownDecode: knownDecode, knownUnion: knownUnion, knownCount: knownCount, modelFit: modelFit, modelSteps: modelSteps, modelRank: modelRank, modelAuto: modelAuto, modelBacktest: modelBacktest,
     mergeBest: mergeBest, groupStats: groupStats, groupBarsHtml: groupBarsHtml,
     relativeByYear: relativeByYear, relativePlotSvg: relativePlotSvg,
