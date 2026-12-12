@@ -64,3 +64,9 @@ Spelmodus **The Chain** (op de plek van "Voor wie"): een keten van 5 tot 7 numme
 
 - De keten wordt bij het starten gemaakt uit een graaf van alle titels (`chainGraph`/`chainMake` in `stats.js`). Ongeveer 300 nummers kunnen een keten van minstens 5 beginnen, in totaal zijn er ruim 25.000 verschillende ketens van 5.
 - Zo min mogelijk herhaling: van 80 kandidaat-ketens wint die met de minste overlap met je laatste 15 ketens (die lees ik uit je eigen eerdere antwoorden, dus dit werkt ook over apparaten heen).
+
+### Chain-uitslag
+De uitslag van een Chain-ronde toont per nummer artiest + titel, je antwoorden met ✓/✗, een slangetje van het laatste woord van een titel naar het eerste van de volgende, en je jaar in groen (precies of 1 ernaast), oranje (binnen 5) of rood. Bij oranje en rood kun je met ▲ ▼ het jaar opnieuw proberen.
+
+## Tuvaanse keelzang
+Grapjesronde onder Decennium (eerste chip): de 5 meest beluisterde nummers van Huun-Huur-Tu (vaste lijst `TUVA` in `app.js`, posities 9001+). Ze staan niet in de Top 2000, dus de antwoorden tellen net als bij The Chain niet mee in totaal, score en team.

@@ -313,7 +313,7 @@
   // The Chain-antwoorden tellen niet mee in totaal en score: ze staan alleen bij de ronde zelf (c.ans / rounds[].ans)
   function roundAnswers(id) {
     const c = state.current && state.current.id === id ? state.current : state.rounds.find((r) => r.id === id);
-    if (c && c.mode === 'chain') return c.ans || [];
+    if (localAns(c)) return c.ans || [];
     return state.answers.filter((a) => a.r === id);
   }
   function renderScore() { $('scoreTotal').textContent = state.answers.reduce((n, a) => n + (a.pt || 0), 0); }
@@ -324,6 +324,7 @@
     document.querySelectorAll('#scopeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.scope === state.scope));
     if (c) $('roundCount').textContent = Math.min(c.idx + (state.phase === 'guessing' ? 1 : 0), c.order.length) + ' van ' + c.order.length + ' nummers';
     renderChain();
+    { const tn = $('tuvaNote'); tn.hidden = !(state.current && state.current.mode === 'tuva'); tn.textContent = TUVA_NOTE; }
     const ln = $('liveNote'); ln.hidden = !(c && c.removed);
     if (c && c.removed) ln.textContent = 'Live bijgewerkt: ' + c.removed + (c.removed === 1 ? ' nummer' : ' nummers') + ' van je lijst gehaald, want het team kent ' + (c.removed === 1 ? 'het' : 'ze') + ' nu.';
   }
@@ -399,7 +400,15 @@
   }
 
   /* ---------- weergave: start ---------- */
-  function selection() { return state.mode === 'chain' ? [] : S.filterSongs(state.songs, state.mode, state.values, state.answers); }
+  // Grapje-modus: staat niet in de Top 2000, vaste lijst (de meest beluisterde nummers van Huun-Huur-Tu)
+  const TUVA = [
+    { p: 9001, a: 'Huun-Huur-Tu', t: 'Eki Attar', y: 1994 }, { p: 9002, a: 'Huun-Huur-Tu', t: 'Ancestors', y: 1994 },
+    { p: 9003, a: 'Huun-Huur-Tu', t: 'Aa-Shuu Dekei-Oo', y: 1994 }, { p: 9004, a: 'Huun-Huur-Tu', t: 'Mezhegey', y: 2008 },
+    { p: 9005, a: 'Huun-Huur-Tu', t: 'Chiraa-Khoor', y: 1994 }
+  ];
+  const TUVA_NOTE = 'Het feit dat je hier bent spreekt boekdelen over je karakter. Alle voorspoed gewenst voor jouw dag en rest van de week.';
+  const localAns = (c) => !!c && (c.mode === 'chain' || c.mode === 'tuva');   // deze antwoorden tellen niet mee in totaal en score
+  function selection() { return state.mode === 'decade' && state.values.includes('tuva') ? TUVA : state.mode === 'chain' ? [] : S.filterSongs(state.songs, state.mode, state.values, state.answers); }
 
   function renderHome() {
     const missing = [];
@@ -421,6 +430,7 @@
       const opts = S.options(state.songs, state.mode, state.answers);
       if (!opts.length) hint = 'Voor deze modus staan nog geen gegevens in de lijst (zie README: lijst verrijken).';
       else {
+        if (state.mode === 'decade') opts.unshift({ value: 'tuva', label: 'Tuvaanse keelzang', count: TUVA.length });
         opts.forEach((o) => {
           const b = document.createElement('button');
           b.type = 'button'; b.dataset.value = String(o.value);
@@ -428,12 +438,14 @@
           b.innerHTML = S.esc(o.label) + '<small>' + o.count + '</small>';
           b.addEventListener('click', () => {
             const i = state.values.indexOf(o.value);
-            if (i >= 0) state.values.splice(i, 1); else state.values.push(o.value);
+            if (i >= 0) state.values.splice(i, 1);
+            else if (o.value === 'tuva') state.values = ['tuva'];   // losse grapjesronde, niet te combineren met decennia
+            else { state.values = state.values.filter((v) => v !== 'tuva'); state.values.push(o.value); }
             renderHome();
           });
           chips.appendChild(b);
         });
-        hint = state.values.length ? selection().length + ' nummers in je selectie.' : 'Kies een of meer opties.';
+        hint = state.values.includes('tuva') ? 'Niet uit de Top 2000: de 5 meest beluisterde nummers van Huun-Huur-Tu. Je antwoorden hier tellen niet mee in je totaal.' : state.values.length ? selection().length + ' nummers in je selectie.' : 'Kies een of meer opties.';
       }
     }
     $('modeHint').textContent = hint;
@@ -485,6 +497,7 @@
       list = makeChainList(); mode = 'chain'; values = []; label = 'The Chain';
       if (!list) { alert('Er kon geen keten worden gemaakt.'); return; }
     }
+    if (!list && state.mode === 'decade' && state.values.includes('tuva')) { list = TUVA.slice(); mode = 'tuva'; values = []; label = 'Tuvaanse keelzang'; }
     list = list || selection(); mode = mode || state.mode; values = values || state.values; label = label || S.roundLabel(mode, values);
     if (!list.length) return;
     const cur = state.current;
@@ -595,7 +608,7 @@
       ag: guess ? guess.artist.trim() : '', tg: guess ? guess.title.trim() : '', pt: pts, ts: ts, r: c.id
     };
     c.idx++;
-    if (c.mode === 'chain') (c.ans = c.ans || []).push(ans);   // niet in het totaal en niet naar het team
+    if (localAns(c)) (c.ans = c.ans || []).push(ans);   // niet in het totaal en niet naar het team
     else {
       state.answers.push(ans); state.lastId = ans.id;
       persistAnswers();
@@ -633,9 +646,51 @@
   }
   function mark(id, cls, text) { const el = $(id); el.className = cls; el.textContent = text; }
 
+  /* ---------- The Chain: uitslag ---------- */
+  const yearClass = (yg, y) => { if (yg == null || yg === '') return 'r'; const d = Math.abs(Number(yg) - y); return d <= 1 ? 'g' : d <= 5 ? 'o' : 'r'; };
+  function chainResultsHtml(rd) {
+    const byP = new Map((rd.ans || []).map((x) => [x.p, x]));
+    const words = (t) => {   // titel met het laatste woord (en eerste woord) gemarkeerd voor het slangetje
+      const tk = S.chainTokens(t), fw = tk[0] && tk[0].raw, lw = tk.length && tk[tk.length - 1].raw;
+      return { first: fw, last: lw };
+    };
+    const hl = (t, w, which) => { const i = which === 'first' ? t.indexOf(w) : t.lastIndexOf(w); return i < 0 ? S.esc(t) : S.esc(t.slice(0, i)) + '<mark class="lw">' + S.esc(w) + '</mark>' + S.esc(t.slice(i + w.length)); };
+    let h = '<div class="chres">';
+    rd.order.forEach((p, i) => {
+      const s = state.byP.get(p), an = byP.get(p), w = words(s.t);
+      if (i) {
+        const prev = state.byP.get(rd.order[i - 1]);
+        h += '<div class="clink" aria-hidden="true"><svg viewBox="0 0 100 30" preserveAspectRatio="none"><path d="M88 0 C88 17, 12 13, 12 30" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg><span>' + S.esc(words(prev.t).last) + '</span></div>';
+      }
+      const yc = an ? yearClass(an.yg, s.y) : null;
+      h += '<div class="crow' + (an ? '' : ' skipped') + '"><span class="cnum">' + (i + 1) + '</span><div class="cmain">' +
+        '<div class="ct">' + hl(s.t, w.first, 'first').replace(/<mark class="lw">/, '<mark class="fw">') + '</div>' +   // eerste woord: ontvangt het slangetje
+        '<div class="ca">' + S.esc(s.a) + '</div>';
+      if (an) h += '<div class="cg"><span class="' + (an.a ? 'ok' : 'bad') + '">' + (an.a ? '✓' : '✗') + ' ' + S.esc(an.ag || '—') + '</span><span class="' + (an.t ? 'ok' : 'bad') + '">' + (an.t ? '✓' : '✗') + ' ' + S.esc(an.tg || '—') + '</span></div>';
+      else h += '<div class="cg"><span class="bad">overgeslagen</span></div>';
+      h += '</div>';
+      if (an) {
+        h += '<div class="cy y' + yc + '" data-p="' + p + '"><b>' + (an.yg == null ? '—' : an.yg) + '</b>';
+        if (yc !== 'g') h += '<span class="ya"><button type="button" data-ya="1" aria-label="Jaar hoger">▲</button><button type="button" data-ya="-1" aria-label="Jaar lager">▼</button></span>';
+        h += '</div>';
+      }
+      h += '</div>';
+    });
+    return h + '<p class="hint">Jaar: groen = precies of 1 jaar ernaast · oranje = binnen 5 jaar · rood = verder ernaast. Bij oranje en rood kun je met ▲ ▼ opnieuw proberen.</p></div>';
+  }
+  $('resultsOverview').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-ya]'); if (!b) return;
+    const row = b.closest('.cy'), rd = state.rounds.find((r) => r.id === state.resultId);
+    const an = rd && (rd.ans || []).find((x) => x.p === Number(row.dataset.p)); if (!an) return;
+    an.yg = (an.yg == null ? 1985 : Number(an.yg)) + Number(b.dataset.ya);
+    an.yo = M.matchYear(an.yg, an.y) ? 1 : 0;
+    touchState(); renderResults();
+  });
+
   function renderResults() {
     const list = state.resScope === 'total' ? state.answers : roundAnswers(state.resultId);
-    $('resultsOverview').innerHTML = overviewHtml(list, { total: state.resScope === 'total' });
+    const rd = state.resScope === 'round' ? state.rounds.find((r) => r.id === state.resultId) : null;
+    $('resultsOverview').innerHTML = rd && rd.mode === 'chain' && rd.order ? chainResultsHtml(rd) : overviewHtml(list, { total: state.resScope === 'total' });
     document.querySelectorAll('#resScopeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.rscope === state.resScope));
     $('resultsLabel').textContent = state.resScope === 'total' ? 'Al je antwoorden bij elkaar' : state.resultNote;
   }
@@ -652,7 +707,7 @@
     if (c.claim && state.sync && state.user) state.sync.clearClaim(c.claim.id).catch(() => {});
     if (done) {
       if (isMain) state.main = null;
-      if (n) state.rounds.push({ id: c.id, mode: c.mode, values: c.values, label: c.label, start: c.start, end: Date.now(), ans: c.mode === 'chain' ? c.ans : undefined });
+      if (n) state.rounds.push({ id: c.id, mode: c.mode, values: c.values, label: c.label, start: c.start, end: Date.now(), ans: localAns(c) ? c.ans : undefined, order: c.mode === 'chain' ? c.order : undefined });
     }
     touchState();
     if (silent) return;
@@ -735,7 +790,7 @@
 
 
   /* ---------- team: optimale samenstelling ---------- */
-  const APP_VERSION = 18;   // gelijk houden met de cache-naam in sw.js
+  const APP_VERSION = 20;   // gelijk houden met de cache-naam in sw.js
   const TEAM_SIZE = 5, MIN_TESTED = 20;   // minimaal aantal getoetste onderdelen (artiest/titel) om in het voorstel mee te doen
   const tm = { tab: 'sam', team: null, players: [], sel: [], off: new Set(), mode: 'share', sort: 'weak', maxP: 0 };
   const P0 = (x) => (x > 0 && x < 10 ? (Math.round(x * 10) / 10).toString().replace('.', ',') : Math.round(x)) + '%';
@@ -1104,7 +1159,7 @@
       const res = await fetch('data/top2000.json', { cache: 'no-cache' });
       const data = await res.json();
       state.songs = data.songs; state.meta = data.meta || {};
-      state.byP = new Map(state.songs.map((s) => [s.p, s]));
+      state.byP = new Map(state.songs.concat(TUVA).map((s) => [s.p, s]));
     } catch (e) { $('modeHint').textContent = 'Lijst laden mislukt.'; return; }
     if (state.meta.demo) {
       const b = $('demoBanner');
