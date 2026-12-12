@@ -890,7 +890,7 @@
 
 
   /* ---------- team: optimale samenstelling ---------- */
-  const APP_VERSION = 27;   // gelijk houden met de cache-naam in sw.js
+  const APP_VERSION = 28;   // gelijk houden met de cache-naam in sw.js
   const TEAM_SIZE = 5, MIN_TESTED = 20;   // minimaal aantal getoetste onderdelen (artiest/titel) om in het voorstel mee te doen
   const tm = { tab: 'sam', team: null, players: [], sel: [], off: new Set(), mode: 'share', sort: 'weak', maxP: 0 };
   const P0 = (x) => (x > 0 && x < 10 ? (Math.round(x * 10) / 10).toString().replace('.', ',') : Math.round(x)) + '%';

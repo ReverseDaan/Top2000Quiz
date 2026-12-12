@@ -43,3 +43,10 @@ test('taal: titels en artiesten van meerkeuze sluiten aan bij de taal van het nu
   const q = { p: 1, t: 'Radio Ga Ga', a: 'Queen', y: 1984 };
   for (let i = 0; i < 30; i++) assert.ok(S.mcPick(['Ik Hou Van Jou', 'Zonder Jou', 'Killer Queen', 'Under Pressure', 'Somebody To Love', 'Bicycle Race'], q, true, null, 'en').every((t) => !/jou/i.test(t)));
 });
+
+test('taal: Zoutelande en Sterrenstof zijn Nederlands, Zombie niet', () => {
+  const L = S.songLangs(songs), f = (t) => songs.find((x) => x.t === t);
+  assert.equal(L.of(f('Zoutelande')), 'nl'); assert.equal(L.of(f('Sterrenstof')), 'nl'); assert.equal(L.of(f('Oude Maasweg')), 'nl');
+  assert.notEqual(L.of(f('Zombie')), 'nl'); assert.equal(L.of(f('Bohemian Rhapsody')), 'en');
+  const unknown = songs.filter((x) => !L.of(x)).length; assert.ok(unknown < songs.length * 0.1, 'onbekend ' + unknown);
+});

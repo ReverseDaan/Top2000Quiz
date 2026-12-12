@@ -475,8 +475,8 @@
   /* ---------- Taal van een titel (woordlijsten; null = niet te bepalen) ---------- */
   const LW = {
     nl: 'de het een ik jij jou jouw mijn wij jullie niet geen nooit altijd wat waar maar dat ook nog zo hoe dan toch wel naar bij voor van met aan uit liefde leven hart dag alles weer samen mooi zon regen vrouw kleine ga kom heb ben bent zijn wordt laat blijf weet zal wil gaat komt heeft zou ons onze hou houd dromen droom vannacht vandaag morgen gisteren lieve mensen wereld oog ogen thuis zonder tussen tegen omdat want als ze hij wie nu lang bang jong oud nieuw groot lief nacht blauw rood zwart wit zomer winter lente herfst huis straat stad land zee boven onder achter naast hier daar weg terug opnieuw heel veel meer mee oude oud nieuwe grote dochter dochters vader moeder zoon broer zus vriend vrienden vriendin sterren sterrenstof dorp regenboog verlangen gevoel verdriet pijn tranen lachen huilen zingen dansen spelen zoeken vinden geven nemen maken doen zeg zie ziet kijk hoor luister denk voel loop leef sta zit lig ja nee hoi doei goedemorgen avond ochtend middag week jaar tijd eeuwig zeker misschien bijna alleen dichtbij ver vol leeg stil zacht warm koud snel langzaam waarheid lichtje branden afscheid nemen bestemming wind'.split(' '),
-    en: 'the you your youre i im ill ive my me we love baby girl boy dont cant wont aint it its is of to and on all no not with for just like one time night heart man woman want need got get go be will can never always down up tonight world life feel know say see run dance dancing rock roll song music dream dreams day way home back again away out over into from when where what why how who this that there here they them he she him her us our his baby oh yeah hey fire rain sun moon sky eyes eye blue red black white gold summer winter river road city town street king queen god hell heaven lonely alone tonight forever together best good bad little big long old new young free crazy wild sweet'.split(' '),
-    de: 'ich du nicht und der die das ein eine mein dein liebe mich dich ist wir sie was wenn auch nacht mir dir ihr er es von mit für auf aus bei nach über unter zwischen immer nie wieder heute morgen leben herz welt traum träume stadt'.split(' '),
+    en: 'the you your youre i im ill ive my we love baby girl boy dont cant wont aint it its is of to and on all no not with for just like one time night heart man woman want need got get go be will can never always down up tonight world life feel know say see run dance dancing rock roll song music dream dreams day way home back again away out into from when where what why how who this that there here they them he she him her us our his baby oh yeah hey fire rain sun moon sky eyes eye blue red black white gold summer winter river road city town street king queen god hell heaven lonely alone tonight forever together best good bad little big long old new young free crazy wild sweet'.split(' '),
+    de: 'deutschland ich du nicht und der die das ein eine mein dein liebe mich dich ist wir sie was wenn auch nacht mir dir ihr er es von mit für auf aus bei nach über unter zwischen immer nie wieder heute morgen leben herz welt traum träume stadt'.split(' '),
     fr: 'je tu le la les des du un une mon ma pas ne est que qui pour avec dans sur amour moi toi nous vous plus ça ce cette mes tes ses où et au aux sans sous vie coeur nuit jour toujours jamais encore tout tous'.split(' '),
     es: 'el los las una mi yo te por con para que amor corazón vida quiero contigo bailando noche día siempre nunca todo esta este eso del al más como cuando donde'.split(' ')
   };
@@ -492,17 +492,33 @@
     const r = Object.keys(sc).sort((x, y) => sc[y] - sc[x]);
     return sc[r[0]] > 0 && sc[r[0]] > sc[r[1]] ? r[0] : null;
   }
-  // Taal per nummer: uit de titel, anders uit de andere nummers van dezelfde artiest
+  // Taal per nummer: woordlijsten, daarna een taalmodel (letterdelen) dat op de herkende titels van deze lijst is getraind, daarna de andere nummers van dezelfde artiest en tot slot de artiestnaam
   const langCache = new WeakMap();
+  const lwords = (t) => String(t).replace(/\(.*?\)|\[.*?\]/g, ' ').toLowerCase().replace(/[’']/g, '').split(/[^a-zà-ÿœ]+/).filter((w) => w.length > 1);
+  const lgrams = (w) => { const x = '^' + w + '$', o = []; for (let n = 2; n <= 4; n++) for (let i = 0; i + n <= x.length; i++) o.push(x.slice(i, i + n)); return o; };
   function songLangs(songs) {
     if (langCache.has(songs)) return langCache.get(songs);
     const normA = (x) => String(x).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
-    const own = new Map(), perArtist = new Map();
+    const mainA = (a) => normA(String(a).split(/\s*(?:&|,|\bfeaturing\b|\bfeat\b\.?|\bft\b\.?|\bvs\b\.?|\+)\s*/i)[0] || a);
+    const own = new Map(), m = { nl: {}, en: {} }, tot = { nl: 0, en: 0 };
     songs.forEach((t) => {
       const l = langOf(t.t); own.set(t.p, l);
-      if (l) { const k = normA(t.a), c = perArtist.get(k) || {}; c[l] = (c[l] || 0) + 1; perArtist.set(k, c); }
+      if (l === 'nl' || l === 'en') lwords(t.t).forEach((w) => lgrams(w).forEach((g) => { m[l][g] = (m[l][g] || 0) + 1; tot[l]++; }));
     });
-    const artistLang = (a) => { const c = perArtist.get(normA(a)); if (!c) return null; const r = Object.keys(c).sort((x, y) => c[y] - c[x]); return r.length > 1 && c[r[0]] === c[r[1]] ? null : r[0]; };
+    const nb = (t) => {   // > 0: Nederlands, < 0: Engels; per woord gemiddeld
+      let sc = 0; const ws = lwords(t);
+      ws.forEach((w) => lgrams(w).forEach((g) => { sc += Math.log(((m.nl[g] || 0) + .5) / (tot.nl + 10000) / (((m.en[g] || 0) + .5) / (tot.en + 10000))); }));
+      return sc / Math.max(1, ws.length);
+    };
+    songs.forEach((t) => {   // onbekende titels: alleen bij een duidelijk en voldoende lang woord
+      if (own.get(t.p)) return;
+      if (lwords(t.t).join('').length >= 7) { const sc = nb(t.t); if (sc >= 20) own.set(t.p, 'nl'); else if (sc <= -20) own.set(t.p, 'en'); }
+    });
+    const perArtist = new Map(), add = (k, l) => { const c = perArtist.get(k) || {}; c[l] = (c[l] || 0) + 1; perArtist.set(k, c); };
+    songs.forEach((t) => { const l = own.get(t.p); if (l) { add(normA(t.a), l); if (mainA(t.a) !== normA(t.a)) add(mainA(t.a), l); } });
+    const pick = (c) => { if (!c) return null; const r = Object.keys(c).sort((x, y) => c[y] - c[x]); return r.length > 1 && c[r[0]] === c[r[1]] ? null : r[0]; };
+    const nameLang = (a) => (langOf(a) === 'nl' ? 'nl' : null);   // "De Jeugd Van Tegenwoordig", "Klein Orkest"
+    const artistLang = (a) => pick(perArtist.get(normA(a))) || pick(perArtist.get(mainA(a))) || nameLang(a);
     const res = { of: (t) => own.get(t.p) || artistLang(t.a), artist: artistLang };
     langCache.set(songs, res); return res;
   }
