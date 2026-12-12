@@ -377,3 +377,10 @@ html[data-theme="avatar"] .deco::after { content: ""; position: absolute; left: 
   animation: twinkle 3.2s ease-in-out infinite alternate; }
 @keyframes twinkle { 0% { opacity: .15; } 50% { opacity: 1; } 100% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { html[data-theme="avatar"] h1, html[data-theme="avatar"] h2, html[data-theme="avatar"] .primary::after, html[data-theme="avatar"] .deco::after { animation: none; } }
+
+/* The Chain */
+.chainbar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 0 0 8px; font-size: .78rem; }
+.chainbar i { font-style: normal; color: var(--muted); }
+.chainbar .cn { padding: 3px 8px; border: var(--bw) solid var(--line); border-radius: 999px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.chainbar .cn.done { color: var(--text); border-color: var(--c-both); }
+.chainbar .cn.now { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }

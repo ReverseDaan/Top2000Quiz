@@ -305,8 +305,34 @@
     $('liveOverview').innerHTML = overviewHtml(list, { lastId: state.lastId, total: state.scope === 'all' });
     document.querySelectorAll('#scopeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.scope === state.scope));
     if (c) $('roundCount').textContent = Math.min(c.idx + (state.phase === 'guessing' ? 1 : 0), c.order.length) + ' van ' + c.order.length + ' nummers';
+    renderChain();
     const ln = $('liveNote'); ln.hidden = !(c && c.removed);
     if (c && c.removed) ln.textContent = 'Live bijgewerkt: ' + c.removed + (c.removed === 1 ? ' nummer' : ' nummers') + ' van je lijst gehaald, want het team kent ' + (c.removed === 1 ? 'het' : 'ze') + ' nu.';
+  }
+
+  /* ---------- The Chain ---------- */
+  let chainGraphCache = null;
+  const chainG = () => chainGraphCache || (chainGraphCache = S.chainGraph(state.songs));
+  // Nummers uit je laatste 15 ketens (en een lopende keten): daar kiest een nieuwe keten zo min mogelijk uit
+  function recentChains() {
+    const m = new Map(), add = (ps) => new Set(ps).forEach((p) => m.set(p, (m.get(p) || 0) + 1));
+    state.rounds.filter((r) => r.mode === 'chain').slice(-15).forEach((r) => add(roundAnswers(r.id).map((a) => a.p)));
+    if (state.current && state.current.mode === 'chain') add(state.current.order);
+    return m;
+  }
+  function makeChainList() { const c = S.chainMake(chainG(), recentChains()); return c && c.map((p) => state.byP.get(p)); }
+  function renderChain() {
+    const bar = $('chainBar'), c = state.current;
+    if (!c || c.mode !== 'chain') { bar.hidden = true; return; }
+    bar.hidden = false;
+    const got = new Set(roundAnswers(c.id).map((a) => a.p));
+    bar.innerHTML = c.order.map((p, i) => {
+      const s = state.byP.get(p);
+      if (got.has(p)) return '<span class="cn done">' + S.esc(s.t) + '</span>';
+      if (i < c.idx) return '<span class="cn skip">–</span>';
+      if (i === c.idx) return '<span class="cn now">' + (i ? 'begint met «' + S.esc(S.chainWord(state.byP.get(c.order[i - 1]).t, 'last')) + '»' : 'start van de keten') + '</span>';
+      return '<span class="cn">?</span>';
+    }).join('<i aria-hidden="true">→</i>');
   }
 
   /* ---------- live: lijst van het team bijwerken ---------- */
@@ -336,22 +362,24 @@
   }
 
   /* ---------- weergave: start ---------- */
-  function selection() { return S.filterSongs(state.songs, state.mode, state.values, state.answers); }
+  function selection() { return state.mode === 'chain' ? [] : S.filterSongs(state.songs, state.mode, state.values, state.answers); }
 
   function renderHome() {
     const missing = [];
     document.querySelectorAll('#modeSeg button').forEach((b) => {
       const m = b.dataset.mode;
-      const off = (m === 'genre' || m === 'gender' || m === 'weak') && !S.options(state.songs, m, state.answers).length;
+      const off = (m === 'genre' || m === 'weak') && !S.options(state.songs, m, state.answers).length;
       b.disabled = off; b.title = off ? (m === 'weak' ? 'Nog geen foute antwoorden' : 'Binnenkort beschikbaar') : '';
       if (off && m !== 'weak') missing.push(b.textContent);
       b.classList.toggle('on', m === state.mode);
     });
-    if ((state.mode === 'genre' || state.mode === 'gender' || state.mode === 'weak') && $('modeSeg').querySelector('[data-mode=' + state.mode + ']').disabled) { state.mode = 'all'; state.values = []; }
+    if (state.mode === 'gender') { state.mode = 'all'; state.values = []; }   // 'Voor wie' is vervangen door The Chain
+    if ((state.mode === 'genre' || state.mode === 'weak') && $('modeSeg').querySelector('[data-mode=' + state.mode + ']').disabled) { state.mode = 'all'; state.values = []; }
     const chips = $('chips');
     chips.innerHTML = '';
     let hint = '';
     if (state.mode === 'all') hint = 'Alle ' + state.songs.length + ' nummers. Je voortgang hierin blijft altijd bewaard.' + (missing.length ? ' ' + missing.join(' en ') + ' volgt binnenkort.' : '');
+    else if (state.mode === 'chain') hint = 'Een keten van 5 tot 7 nummers: het laatste woord van elke titel is het eerste woord van de volgende. Bij elk nummer krijg je dat woord als hint. Elke keten wordt bij het starten nieuw samengesteld.';
     else {
       const opts = S.options(state.songs, state.mode, state.answers);
       if (!opts.length) hint = 'Voor deze modus staan nog geen gegevens in de lijst (zie README: lijst verrijken).';
@@ -372,7 +400,7 @@
       }
     }
     $('modeHint').textContent = hint;
-    $('startBtn').disabled = selection().length === 0 || (state.mode !== 'all' && !state.values.length);
+    $('startBtn').disabled = state.mode === 'chain' ? false : selection().length === 0 || (state.mode !== 'all' && !state.values.length);
 
     const m = state.main && state.main.idx < state.main.order.length ? state.main : null;
     $('startBtn').textContent = state.mode === 'all' && m ? 'Verder met alle nummers (' + (m.idx + 1) + ' van ' + m.order.length + ')' : 'Start ronde';
@@ -416,6 +444,10 @@
 
   function startRound(list, mode, values, label, extra) {
     const isMain = !list && !mode && state.mode === 'all';
+    if (!list && state.mode === 'chain') {   // The Chain: bij het starten een nieuwe keten maken
+      list = makeChainList(); mode = 'chain'; values = []; label = 'The Chain';
+      if (!list) { alert('Er kon geen keten worden gemaakt.'); return; }
+    }
     list = list || selection(); mode = mode || state.mode; values = values || state.values; label = label || S.roundLabel(mode, values);
     if (!list.length) return;
     const cur = state.current;
@@ -439,7 +471,7 @@
       state.current = {
         id: 'r' + Date.now().toString(36), mode: mode, values: values.slice(),
         label: label, start: Date.now(),
-        order: shuffle(list.map((s) => s.p)), idx: 0
+        order: mode === 'chain' ? list.map((s) => s.p) : shuffle(list.map((s) => s.p)), idx: 0   // een keten behoudt zijn volgorde
       };
       if (extra) Object.assign(state.current, extra);
     }
@@ -649,7 +681,7 @@
 
 
   /* ---------- team: optimale samenstelling ---------- */
-  const APP_VERSION = 15;   // gelijk houden met de cache-naam in sw.js
+  const APP_VERSION = 16;   // gelijk houden met de cache-naam in sw.js
   const TEAM_SIZE = 5, MIN_TESTED = 20;   // minimaal aantal getoetste onderdelen (artiest/titel) om in het voorstel mee te doen
   const tm = { tab: 'sam', team: null, players: [], sel: [], off: new Set(), mode: 'share', sort: 'weak', maxP: 0 };
   const P0 = (x) => (x > 0 && x < 10 ? (Math.round(x * 10) / 10).toString().replace('.', ',') : Math.round(x)) + '%';

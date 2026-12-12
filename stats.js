@@ -102,6 +102,7 @@
 
   function roundLabel(mode, values) {
     if (!mode || mode === 'all') return 'Alle nummers';
+    if (mode === 'chain') return 'The Chain';
     const name = { decade: 'Decennium', genre: 'Genre', gender: 'Geslacht', weak: 'Zwakke plek' }[mode];
     const lab = values.map((v) => (mode === 'decade' ? v + 's' : mode === 'gender' ? GENDER_LABEL[v] : mode === 'weak' ? WEAK_LABEL[v] : v));
     return name + ': ' + lab.join(', ');
@@ -418,7 +419,58 @@
     return { n: n, predicted: pm / n, actual: ac / n, brierModel: bm / n, brierBase: bb / n };
   }
 
+  /* ---------- The Chain: het laatste woord van een titel is het eerste woord van de volgende ---------- */
+  function chainTokens(title) {
+    return String(title).replace(/\(.*?\)|\[.*?\]/g, ' ').replace(/\s[-–—]\s.*$/, ' ').split(/\s+/)
+      .map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))
+      .map((raw) => ({ raw: raw, key: raw.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '') }))
+      .filter((x) => x.key);
+  }
+  function chainFrom(g, start, target, rnd) {
+    const path = [start], used = new Set(path); let budget = 20000;
+    const shuffled = (a) => a.map((x) => [rnd(), x]).sort((x, y) => x[0] - y[0]).map((x) => x[1]);
+    function dfs() {
+      if (path.length >= target) return true;
+      if (--budget < 0) return false;
+      for (const q of shuffled((g.next.get(path[path.length - 1]) || []).filter((x) => !used.has(x)))) {
+        path.push(q); used.add(q);
+        if (dfs()) return true;
+        path.pop(); used.delete(q);
+      }
+      return false;
+    }
+    return dfs() ? path.slice() : null;
+  }
+  function chainGraph(songs) {
+    const tok = new Map(), first = new Map(), next = new Map();
+    songs.forEach((s) => {
+      const t = chainTokens(s.t); if (!t.length) return;
+      tok.set(s.p, t); if (!first.has(t[0].key)) first.set(t[0].key, []); first.get(t[0].key).push(s.p);
+    });
+    tok.forEach((t, p) => next.set(p, (first.get(t[t.length - 1].key) || []).filter((q) => q !== p)));
+    const g = { tok: tok, next: next, starts: [] };
+    tok.forEach((t, p) => { if (chainFrom(g, p, 5, Math.random)) g.starts.push(p); });   // alleen beginpunten met een keten van minstens 5
+    return g;
+  }
+  /* Maakt op het moment van starten een nieuwe keten (5 tot 7 nummers). recent = Map positie -> aantal keer gebruikt in recente ketens:
+     van een aantal kandidaat-ketens wint die met de minste overlap, zodat je niet steeds dezelfde nummers krijgt. */
+  function chainMake(g, recent, rnd) {
+    rnd = rnd || Math.random; recent = recent || new Map();
+    const lens = [5, 5, 6, 6, 7]; let best = null, bestScore = Infinity;
+    if (!g.starts.length) return null;
+    for (let i = 0; i < 80; i++) {
+      const s = g.starts[Math.floor(rnd() * g.starts.length)];
+      const c = chainFrom(g, s, lens[Math.floor(rnd() * lens.length)], rnd) || chainFrom(g, s, 5, rnd);
+      if (!c) continue;
+      const score = c.reduce((n, p) => n + (recent.get(p) || 0), 0) + rnd() * 0.5;
+      if (score < bestScore) { bestScore = score; best = c; }
+    }
+    return best;
+  }
+  const chainWord = (title, which) => { const t = chainTokens(title); return t.length ? t[which === 'first' ? 0 : t.length - 1].raw : ''; };
+
   return {
+    chainTokens: chainTokens, chainGraph: chainGraph, chainMake: chainMake, chainWord: chainWord,
     knownFrom: knownFrom, knownEncode: knownEncode, knownDecode: knownDecode, knownUnion: knownUnion, knownCount: knownCount, modelFit: modelFit, modelSteps: modelSteps, modelRank: modelRank, modelAuto: modelAuto, modelBacktest: modelBacktest,
     mergeBest: mergeBest, groupStats: groupStats, groupBarsHtml: groupBarsHtml,
     relativeByYear: relativeByYear, relativePlotSvg: relativePlotSvg,

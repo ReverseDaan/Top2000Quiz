@@ -57,3 +57,10 @@ Menu ☰ → **Team** (voor iedereen, ingelogd) heeft twee tabbladen: **Samenste
 - Zelf toevoegen (+) of weghalen (✕) kan; "Voorstel op score" zet het voorstel terug. Teamgrootte: `TEAM_SIZE` (5). Het tabblad Overzicht werkt met het gekozen team.
 - **Oefenen**: bij elk decennium en genre staat "Oefen N": alle nummers in die categorie die het team niet of niet compleet goed heeft. Zodra je zo'n ronde start, krijgt die lijst een rand met jouw naam voor iedereen (document `claims/{lijst}`); de rand verdwijnt als de ronde klaar is of na 12 uur. Het overzicht ververst als je het tabblad opent.
 - Per speler staat een compacte samenvatting in `users/{uid}` (veld `known`, één teken per nummer: 1 artiest goed, 2 titel goed, 4 gespeeld). De app zet die bij inloggen en bij elke wijziging online. Zonder samenvatting leest Team de losse antwoorden (meer Firestore-reads).
+
+## The Chain
+
+Spelmodus **The Chain** (op de plek van "Voor wie"): een keten van 5 tot 7 nummers waarbij het laatste woord van elke titel het eerste woord van de volgende titel is (haakjes, "- Remastered" en leestekens tellen niet mee, hoofdletters en accenten ook niet). Bij elk nummer krijg je het beginwoord als hint; de keten bovenaan vult zich met de titels die je al hebt gehad.
+
+- De keten wordt bij het starten gemaakt uit een graaf van alle titels (`chainGraph`/`chainMake` in `stats.js`). Ongeveer 300 nummers kunnen een keten van minstens 5 beginnen, in totaal zijn er ruim 25.000 verschillende ketens van 5.
+- Zo min mogelijk herhaling: van 80 kandidaat-ketens wint die met de minste overlap met je laatste 15 ketens (die lees ik uit je eigen eerdere antwoorden, dus dit werkt ook over apparaten heen).
