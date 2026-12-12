@@ -555,19 +555,28 @@
   }
 
   const useMc = () => !!state.settings.mc && !!state.current && !localAns(state.current);
+  const mcBtns = (arr) => arr.map((v) => '<button type="button" class="mcb" data-v="' + S.esc(String(v)) + '">' + S.esc(String(v)) + '</button>').join('');
+  const mcTitles = () => {   // titels horen bij de gekozen artiest; zonder artiest zijn er geen
+    const art = $('artist').value, t = state.mcOpt && state.mcOpt.titlesFor[art];
+    $('title').value = '';
+    $('mcTitles').innerHTML = t ? mcBtns(t) : '<p class="hint">Kies eerst een artiest.</p>';
+  };
   function renderMc() {
     const box = $('mcBox'), on = state.mcOn;
     $('guessForm').classList.toggle('mc', on); box.hidden = !on;
     if (!on) { box.innerHTML = ''; return; }
-    const o = S.mcOptions(state.songs, state.song), grp = (f, label, arr) => '<fieldset class="mcg" data-f="' + f + '"><legend>' + label + '</legend><div class="mco">' +
-      arr.map((v) => '<button type="button" class="mcb" data-v="' + S.esc(String(v)) + '">' + S.esc(String(v)) + '</button>').join('') + '</div></fieldset>';
-    box.innerHTML = grp('artist', 'Artiest', o.artists) + grp('title', 'Titel', o.titles) + grp('year', 'Jaar <small>(optioneel)</small>', o.years);
+    const o = state.mcOpt = S.mcOptions(state.songs, state.song);
+    box.innerHTML = '<fieldset class="mcg" data-f="artist"><legend>Artiest</legend><div class="mco">' + mcBtns(o.artists) + '</div></fieldset>' +
+      '<fieldset class="mcg" data-f="title"><legend>Titel</legend><div class="mco" id="mcTitles"></div></fieldset>' +
+      '<fieldset class="mcg" data-f="year"><legend>Jaar <small>(optioneel)</small></legend><div class="mco">' + mcBtns(o.years) + '</div></fieldset>';
+    mcTitles();
   }
   $('mcBox').addEventListener('click', (e) => {
     const b = e.target.closest('button.mcb'); if (!b || state.phase !== 'guessing') return;
     const g = b.closest('.mcg'), on = !b.classList.contains('on');
     g.querySelectorAll('.mcb').forEach((x) => x.classList.remove('on'));
     b.classList.toggle('on', on); $(g.dataset.f).value = on ? b.dataset.v : '';
+    if (g.dataset.f === 'artist') mcTitles();
   });
   async function nextRound() {
     if (state.phase === 'loading' || !state.current) return;
@@ -816,7 +825,7 @@
 
 
   /* ---------- team: optimale samenstelling ---------- */
-  const APP_VERSION = 23;   // gelijk houden met de cache-naam in sw.js
+  const APP_VERSION = 24;   // gelijk houden met de cache-naam in sw.js
   const TEAM_SIZE = 5, MIN_TESTED = 20;   // minimaal aantal getoetste onderdelen (artiest/titel) om in het voorstel mee te doen
   const tm = { tab: 'sam', team: null, players: [], sel: [], off: new Set(), mode: 'share', sort: 'weak', maxP: 0 };
   const P0 = (x) => (x > 0 && x < 10 ? (Math.round(x * 10) / 10).toString().replace('.', ',') : Math.round(x)) + '%';

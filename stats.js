@@ -477,20 +477,26 @@
     const sim = (t) => (t.gn && t.gn === song.gn ? 3 : 0) + Math.max(0, 3 - Math.abs(t.y - song.y) / 4) + (t.g === song.g ? 1 : 0)
       + 1.5 * (1 - Math.min(1, Math.abs(t.p - song.p) / 600)) + rnd() * 1.5;
     const ranked = songs.filter((t) => t.p !== song.p).map((t) => [sim(t), t]).sort((x, y) => y[0] - x[0]).map((x) => x[1]);
-    const pick = (key, correct) => {
-      const seen = new Set([norm(correct)]), out = [];
-      for (const t of ranked) { const k = norm(t[key]); if (k && !seen.has(k)) { seen.add(k); out.push(t[key]); if (out.length === 3) break; } }
-      return out;
-    };
     const shuf = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+    const byArtist = new Map(); songs.forEach((t) => { const k = norm(t.a); if (!byArtist.has(k)) byArtist.set(k, []); byArtist.get(k).push(t); });
+    const cnt = (a) => Math.min(4, (byArtist.get(norm(a)) || []).length);
+    // afleider-artiesten: liefst met een vergelijkbaar aantal nummers in de lijst, zodat de titellijst niets verraadt
+    const seenA = new Set([norm(song.a)]), same = [], other = [];
+    for (const t of ranked) { const k = norm(t.a); if (!k || seenA.has(k)) continue; seenA.add(k); (cnt(t.a) === cnt(song.a) ? same : other).push(t.a); }
+    const artists = shuf([song.a].concat(same.concat(other).slice(0, 3)));
+    // titels per artiest: 4 nummers van die artiest (aangevuld met vergelijkbare titels als hij er minder heeft); het goede nummer hoort alleen bij de goede artiest
+    const titlesFor = {};
+    artists.forEach((art) => {
+      const own = shuf((byArtist.get(norm(art)) || []).filter((t) => t.p !== song.p && norm(t.t) !== norm(song.t)).map((t) => t.t));
+      const isRight = art === song.a, list = isRight ? [song.t] : [], seen = new Set(list.map(norm));
+      for (const t of own) { if (list.length >= 4) break; if (!seen.has(norm(t))) { seen.add(norm(t)); list.push(t); } }
+      for (const t of ranked) { if (list.length >= 4) break; const k = norm(t.t); if (k && !seen.has(k) && k !== norm(song.t)) { seen.add(k); list.push(t.t); } }
+      titlesFor[art] = shuf(list);
+    });
     const years = new Set([song.y]);
     for (const t of ranked) { if (years.size >= 4) break; if (Math.abs(t.y - song.y) <= 8) years.add(t.y); }
     for (let d = 1; years.size < 4; d++) { years.add(song.y + d); if (years.size < 4) years.add(song.y - d); }
-    return {
-      artists: shuf([song.a].concat(pick('a', song.a))),
-      titles: shuf([song.t].concat(pick('t', song.t))),
-      years: Array.from(years).sort((x, y) => x - y)
-    };
+    return { artists: artists, titlesFor: titlesFor, years: Array.from(years).sort((x, y) => x - y) };
   }
 
   return {
