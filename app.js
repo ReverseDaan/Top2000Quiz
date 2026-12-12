@@ -671,12 +671,13 @@
       h += '</div>';
       if (an) {
         h += '<div class="cy y' + yc + '" data-p="' + p + '"><b>' + (an.yg == null ? '—' : an.yg) + '</b>';
-        if (yc !== 'g') h += '<span class="ya"><button type="button" data-ya="1" aria-label="Jaar hoger">▲</button><button type="button" data-ya="-1" aria-label="Jaar lager">▼</button></span>';
+        if (yc === 'g') h += '<small class="yreal">echt ' + s.y + '</small>';
+        else h += '<span class="ya"><button type="button" data-ya="1" aria-label="Jaar hoger">▲</button><button type="button" data-ya="-1" aria-label="Jaar lager">▼</button></span>';
         h += '</div>';
       }
       h += '</div>';
     });
-    return h + '<p class="hint">Jaar: groen = precies of 1 jaar ernaast · oranje = binnen 5 jaar · rood = verder ernaast. Bij oranje en rood kun je met ▲ ▼ opnieuw proberen.</p></div>';
+    return h + '<p class="hint">Jaar: groen = precies of 1 jaar ernaast · oranje = binnen 5 jaar · rood = verder ernaast. Bij groen zie je het echte jaar; bij oranje en rood kun je met ▲ ▼ opnieuw proberen.</p></div>';
   }
   $('resultsOverview').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-ya]'); if (!b) return;
@@ -790,7 +791,7 @@
 
 
   /* ---------- team: optimale samenstelling ---------- */
-  const APP_VERSION = 20;   // gelijk houden met de cache-naam in sw.js
+  const APP_VERSION = 21;   // gelijk houden met de cache-naam in sw.js
   const TEAM_SIZE = 5, MIN_TESTED = 20;   // minimaal aantal getoetste onderdelen (artiest/titel) om in het voorstel mee te doen
   const tm = { tab: 'sam', team: null, players: [], sel: [], off: new Set(), mode: 'share', sort: 'weak', maxP: 0 };
   const P0 = (x) => (x > 0 && x < 10 ? (Math.round(x * 10) / 10).toString().replace('.', ',') : Math.round(x)) + '%';
