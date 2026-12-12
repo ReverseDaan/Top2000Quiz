@@ -199,8 +199,10 @@
     if (audio.readyState >= 1) go(); else audio.addEventListener('loadedmetadata', go, { once: true });
   }
 
+  const chainRound = () => !!state.current && state.current.mode === 'chain';
   function togglePlay() {
     if (state.phase !== 'guessing' && state.phase !== 'revealed') return;
+    if (chainRound() && state.clipDone) return;   // The Chain: het fragment hoor je maar één keer
     if (audio.paused) {
       if (audio.currentTime >= state.clipStart + state.clipLen - 0.3 || audio.ended) audio.currentTime = state.clipStart;
       const p = audio.play();
@@ -210,13 +212,14 @@
 
   audio.addEventListener('play', () => { setPlayIcon(); if (state.phase === 'guessing') setStatus('Luister…'); });
   audio.addEventListener('pause', setPlayIcon);
-  audio.addEventListener('ended', () => { setPlayIcon(); if (state.phase === 'guessing') setStatus('Einde fragment · tik ▶ voor herhalen'); });
+  audio.addEventListener('ended', () => { setPlayIcon(); if (state.phase === 'guessing') { if (chainRound()) { state.clipDone = true; $('playBtn').disabled = true; setStatus('Einde fragment · je kunt het niet opnieuw beluisteren'); } else setStatus('Einde fragment · tik ▶ voor herhalen'); } });
   audio.addEventListener('timeupdate', () => {
     if (state.phase !== 'guessing' && state.phase !== 'revealed') return;
     const el = audio.currentTime - state.clipStart;
     if (el >= state.clipLen) {
       audio.pause(); audio.currentTime = state.clipStart;
       $('barFill').style.width = '100%'; $('timeLabel').textContent = fmt(state.clipLen);
+      if (chainRound()) { state.clipDone = true; $('playBtn').disabled = true; setStatus('Einde fragment · je kunt het niet opnieuw beluisteren'); return; }
       setStatus('Einde fragment · tik ▶ voor herhalen'); return;
     }
     $('barFill').style.width = Math.max(0, Math.min(100, (el / state.clipLen) * 100)) + '%';
@@ -321,19 +324,40 @@
     return m;
   }
   function makeChainList() { const c = S.chainMake(chainG(), recentChains()); return c && c.map((p) => state.byP.get(p)); }
+  // Antwoord in de keten aanpassen en opnieuw nakijken (jaar blijft zoals het was)
+  function regrade(ans, artist, title) {
+    const s = state.byP.get(ans.p);
+    let okA = M.matchArtist(artist, s.a), okT = M.matchTitle(title, s.t);
+    if (!okA && !okT && artist.trim() && title.trim() && M.matchArtist(title, s.a) && M.matchTitle(artist, s.t)) { okA = true; okT = true; }
+    ans.ag = artist.trim(); ans.tg = title.trim(); ans.a = okA ? 1 : 0; ans.t = okT ? 1 : 0;
+    ans.pt = (okA ? 1 : 0) + (okT ? 1 : 0) + (state.settings.year && ans.yo ? 1 : 0);
+    persistAnswers(); touchState();
+    if (state.sync && state.user) state.sync.pushAnswer(ans).catch(() => {});
+    renderScore();
+  }
   function renderChain() {
     const bar = $('chainBar'), c = state.current;
     if (!c || c.mode !== 'chain') { bar.hidden = true; return; }
     bar.hidden = false;
-    const got = new Set(roundAnswers(c.id).map((a) => a.p));
+    const byP = new Map(roundAnswers(c.id).map((x) => [x.p, x]));
     bar.innerHTML = c.order.map((p, i) => {
-      const s = state.byP.get(p);
-      if (got.has(p)) return '<span class="cn done">' + S.esc(s.t) + '</span>';
-      if (i < c.idx) return '<span class="cn skip">–</span>';
-      if (i === c.idx) return '<span class="cn now">' + (i ? 'begint met «' + S.esc(S.chainWord(state.byP.get(c.order[i - 1]).t, 'last')) + '»' : 'start van de keten') + '</span>';
-      return '<span class="cn">?</span>';
-    }).join('<i aria-hidden="true">→</i>');
+      const an = byP.get(p);
+      if (an && state.chainEdit === p) return '<div class="cn edit" data-p="' + p + '"><input class="ea" value="' + S.esc(an.ag) + '" placeholder="Artiest" autocapitalize="off"><input class="et" value="' + S.esc(an.tg) + '" placeholder="Titel" autocapitalize="off"><button type="button" class="es">OK</button></div>';
+      if (an) return '<button type="button" class="cn done" data-p="' + p + '" title="Tik om aan te passen"><b>' + S.esc(an.ag || '—') + '</b> – ' + S.esc(an.tg || '—') + ' <u>✎</u></button>';
+      if (i < c.idx) return '<div class="cn skip">–</div>';
+      if (i === c.idx) return '<div class="cn now">' + (i ? 'Titel begint met «' + S.esc(S.chainWord(state.byP.get(c.order[i - 1]).t, 'last')) + '»' : 'Start van de keten') + '</div>';
+      return '<div class="cn">?</div>';
+    }).join('');
   }
+  $('chainBar').addEventListener('click', (e) => {
+    const c = state.current; if (!c) return;
+    const ok = e.target.closest('.es'), done = e.target.closest('button.done');
+    if (ok) {
+      const row = ok.closest('.edit'), an = roundAnswers(c.id).find((x) => x.p === Number(row.dataset.p));
+      if (an) regrade(an, row.querySelector('.ea').value, row.querySelector('.et').value);
+      state.chainEdit = null; renderChain();
+    } else if (done) { state.chainEdit = Number(done.dataset.p); renderChain(); const f = $('chainBar').querySelector('.ea'); if (f) f.focus(); }
+  });
 
   /* ---------- live: lijst van het team bijwerken ---------- */
   // Bij een teamlijst (niet of fout) kijken we mee naar de samenvattingen van de teamleden. Kent het team een nummer uit de rest van je lijst
@@ -531,7 +555,7 @@
       $('nextBtn').textContent = 'Opnieuw proberen'; $('nextBtn').hidden = false;
       return;
     }
-    state.phase = 'guessing';
+    state.phase = 'guessing'; state.clipDone = false; state.chainEdit = null;
     ['artist', 'title', 'year', 'checkBtn'].forEach((id) => { $(id).disabled = false; });
     $('playBtn').disabled = false; $('swapBtn').hidden = false;
     $('artist').focus({ preventScroll: true });
@@ -561,6 +585,16 @@
     persistAnswers(); touchState();
     if (state.sync && state.user) state.sync.pushAnswer(ans).catch(() => {});
 
+    if (c.mode === 'chain') {   // The Chain: het goede antwoord blijft verborgen tot de uitslag
+      audio.pause(); state.phase = 'revealed'; state.chainEdit = null; $('playBtn').disabled = true;
+      $('result').hidden = true; $('swapBtn').hidden = true;
+      ['artist', 'title', 'year', 'checkBtn'].forEach((id) => { $(id).disabled = true; });
+      renderLive(); renderScore();
+      if (swapped) { const d = $('swapDlg'); if (!d.open) d.showModal(); }
+      if (c.idx >= c.order.length) { $('nextBtn').textContent = 'Naar de uitslag'; $('nextBtn').hidden = false; }
+      else nextRound();
+      return;
+    }
     $('revTitle').textContent = s.t; $('revArtist').textContent = s.a;
     $('revMeta').textContent = s.y + ' · positie ' + s.p + ' in de Top 2000 ' + (state.meta.edition || '');
     const img = $('cover');
@@ -681,7 +715,7 @@
 
 
   /* ---------- team: optimale samenstelling ---------- */
-  const APP_VERSION = 16;   // gelijk houden met de cache-naam in sw.js
+  const APP_VERSION = 17;   // gelijk houden met de cache-naam in sw.js
   const TEAM_SIZE = 5, MIN_TESTED = 20;   // minimaal aantal getoetste onderdelen (artiest/titel) om in het voorstel mee te doen
   const tm = { tab: 'sam', team: null, players: [], sel: [], off: new Set(), mode: 'share', sort: 'weak', maxP: 0 };
   const P0 = (x) => (x > 0 && x < 10 ? (Math.round(x * 10) / 10).toString().replace('.', ',') : Math.round(x)) + '%';

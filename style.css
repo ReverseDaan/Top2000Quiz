@@ -379,8 +379,12 @@ html[data-theme="avatar"] .deco::after { content: ""; position: absolute; left: 
 @media (prefers-reduced-motion: reduce) { html[data-theme="avatar"] h1, html[data-theme="avatar"] h2, html[data-theme="avatar"] .primary::after, html[data-theme="avatar"] .deco::after { animation: none; } }
 
 /* The Chain */
-.chainbar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 0 0 8px; font-size: .78rem; }
-.chainbar i { font-style: normal; color: var(--muted); }
-.chainbar .cn { padding: 3px 8px; border: var(--bw) solid var(--line); border-radius: 999px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
-.chainbar .cn.done { color: var(--text); border-color: var(--c-both); }
+.chainbar { display: flex; flex-direction: column; gap: 5px; margin: 0 0 10px; font-size: .95rem; }
+.chainbar .cn { display: block; width: 100%; text-align: left; font: inherit; padding: 7px 12px; border: var(--bw) solid var(--line); border-radius: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); background: transparent; }
+.chainbar .cn.done { color: var(--text); border-color: var(--c-both); cursor: pointer; }
+.chainbar .cn.done b { font-weight: 700; }
+.chainbar .cn.done u { text-decoration: none; opacity: .6; float: right; }
 .chainbar .cn.now { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
+.chainbar .cn.edit { display: flex; gap: 6px; white-space: normal; border-color: var(--accent); }
+.chainbar .cn.edit input { flex: 1; min-width: 0; padding: 5px 8px; font: inherit; font-size: .9rem; }
+.chainbar .cn.edit button { padding: 5px 12px; }
