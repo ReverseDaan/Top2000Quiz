@@ -433,3 +433,18 @@ html[data-theme="avatar"] .deco::after { content: ""; position: absolute; left: 
 .mcb:disabled { opacity: .75; cursor: default; }
 
 #mcTitles .hint { margin: 0; padding: 8px 2px; }
+
+/* Muziekquiz (vaste lijst) */
+.setlink { display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: left; }
+.setlink small, .qlist small { display: block; color: var(--muted); font-weight: 400; }
+.qback { align-self: flex-start; padding: 8px 2px; }
+#qLen { flex: none; } #qLen button { white-space: nowrap; }
+.qfill { height: 100%; width: 0; background: var(--accent); }
+.qnav { margin: 14px 0 10px; } .qnav .ghost { flex: 1; padding: 12px 6px; }
+.qwide { width: 100%; }
+.qanswer { margin-top: 12px; text-align: center; } .qanswer b { display: block; font-size: 1.3rem; overflow-wrap: anywhere; } .qanswer span { color: var(--muted); }
+#qVer { display: block; margin: 12px auto 0; padding: 6px; }
+.qlist { list-style: none; margin: 8px 0 0; padding: 0; }
+.qlist button { display: grid; grid-template-columns: 26px 1fr auto; gap: 8px; align-items: center; width: 100%; min-height: 46px; padding: 8px; border: 0; border-top: 1px solid var(--line); background: transparent; text-align: left; cursor: pointer; }
+.qlist button.on { box-shadow: inset 4px 0 0 var(--accent); }
+.qlist i, .qlist em { font-style: normal; color: var(--muted); font-size: .85rem; font-variant-numeric: tabular-nums; }

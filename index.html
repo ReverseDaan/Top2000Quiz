@@ -177,6 +177,7 @@
     <section id="settingsView" hidden>
       <div class="card settings">
         <h2>Instellingen</h2>
+        <button id="openSetlist" type="button" class="ghost setlink"><span><b>Muziekquiz: The Chain</b><small>15 fragmenten op volgorde, voor de quizmaster</small></span><span aria-hidden="true">›</span></button>
         <label>Fragmentlengte
           <select id="setLength"><option value="30">30 seconden</option><option value="20">20 seconden</option></select>
         </label>
@@ -188,6 +189,32 @@
         <p class="hint" id="syncInfo">Niet ingelogd: voortgang staat alleen op dit apparaat.</p>
         <button id="resetBtn" type="button" class="ghost">Alle voortgang op dit apparaat wissen</button>
       </div>
+    </section>
+
+    <!-- Muziekquiz: vaste lijst voor de quizmaster (via Instellingen) -->
+    <section id="setlistView" hidden>
+      <button id="qBack" class="linkbtn qback" type="button">← Instellingen</button>
+      <div class="card">
+        <div class="card-head"><h2 id="qNum"></h2>
+          <div class="seg small" id="qLen" role="group" aria-label="Fragmentlengte"><button type="button" data-l="20">20 s</button><button type="button" data-l="30">30 s</button></div></div>
+        <div class="player">
+          <button id="qPlay" class="play" type="button" aria-label="Speel fragment af" disabled>▶</button>
+          <div class="bar"><div id="qFill" class="qfill"></div></div>
+          <div class="meta"><span id="qTime"></span><span id="qStatus" aria-live="polite"></span></div>
+        </div>
+        <div class="row qnav"><button id="qPrev" class="ghost" type="button">Vorige</button><button id="qAgain" class="ghost" type="button">Opnieuw</button><button id="qNext" class="primary" type="button">Volgende</button></div>
+        <button id="qShow" class="ghost qwide" type="button"></button>
+        <div id="qAnswer" class="qanswer" hidden></div>
+        <p id="qFound" class="hint" hidden></p>
+        <button id="qVer" class="linkbtn" type="button" hidden>Andere versie van dit nummer</button>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>De lijst</h2><button id="qAll" class="ghost small" type="button"></button></div>
+        <p class="hint">Titels blijven verborgen tot je ze toont. Telt niet mee voor je score.</p>
+        <button id="qRetry" class="ghost qwide" type="button" hidden>Ontbrekende fragmenten opnieuw zoeken</button>
+        <ol id="qList" class="qlist"></ol>
+      </div>
+      <audio id="qAudio" preload="auto" playsinline></audio>
     </section>
 
     <section id="resultsView" hidden>
@@ -251,6 +278,7 @@
   <script src="matching.js"></script>
   <script src="stats.js"></script>
   <script src="xlsx.js"></script>
+  <script src="setlist.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
