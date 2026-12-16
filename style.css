@@ -437,6 +437,8 @@ html[data-theme="avatar"] .deco::after { content: ""; position: absolute; left: 
 /* Muziekquiz (vaste lijst) */
 .setlink { display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: left; }
 .setlink small, .qlist small { display: block; color: var(--muted); font-weight: 400; }
+.setlinks { display: flex; flex-direction: column; gap: 10px; }
+.qtitle { margin: 0; font-size: 1.2rem; }
 .qback { align-self: flex-start; padding: 8px 2px; }
 #qLen { flex: none; } #qLen button { white-space: nowrap; }
 .qfill { height: 100%; width: 0; background: var(--accent); }

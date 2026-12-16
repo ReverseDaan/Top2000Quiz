@@ -177,7 +177,7 @@
     <section id="settingsView" hidden>
       <div class="card settings">
         <h2>Instellingen</h2>
-        <button id="openSetlist" type="button" class="ghost setlink"><span><b>Muziekquiz: The Chain</b><small>10 fragmenten op volgorde, voor de quizmaster</small></span><span aria-hidden="true">›</span></button>
+        <div id="setlinks" class="setlinks"></div>
         <label>Fragmentlengte
           <select id="setLength"><option value="30">30 seconden</option><option value="20">20 seconden</option></select>
         </label>
@@ -194,6 +194,7 @@
     <!-- Muziekquiz: vaste lijst voor de quizmaster (via Instellingen) -->
     <section id="setlistView" hidden>
       <button id="qBack" class="linkbtn qback" type="button">← Instellingen</button>
+      <h2 id="qTitle" class="qtitle"></h2>
       <div class="card">
         <div class="card-head"><h2 id="qNum"></h2>
           <div class="seg small" id="qLen" role="group" aria-label="Fragmentlengte"><button type="button" data-l="20">20 s</button><button type="button" data-l="30">30 s</button></div></div>
