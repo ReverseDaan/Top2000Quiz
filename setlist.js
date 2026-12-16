@@ -12,13 +12,8 @@
       { a: 'Coldplay', t: 'Christmas Lights', y: 2010 },
       { a: 'The Doors', t: 'Light My Fire', y: 1967 },
       { a: 'James Taylor', t: 'Fire And Rain', y: 1970 },
-      { a: 'Lady Gaga & Ariana Grande', t: 'Rain On Me', y: 2020 },
-      { a: 'Britney Spears ft. Madonna', t: 'Me Against The Music', y: 2003 },
-      { a: 'Stardust', t: 'Music Sounds Better With You', y: 1998 },
-      { a: 'Phil Collins', t: "You Can't Hurry Love", y: 1982 },
-      { a: 'Wet Wet Wet', t: 'Love Is All Around', y: 1994 },
-      { a: 'Daft Punk', t: 'Around The World', y: 1997 },
-      { a: 'Bob Sinclar', t: 'World, Hold On', y: 2006 }
+      { a: 'DJ Paul Elstak', t: 'Rainbow In The Sky', y: 1995 },
+      { a: 'Paul Kalkbrenner & Fritz Kalkbrenner', t: 'Sky And Sand', y: 2009 }
     ]
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = SETLIST; else root.Setlist = SETLIST;
