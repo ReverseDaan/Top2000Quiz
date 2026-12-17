@@ -209,11 +209,24 @@
         <p id="qFound" class="hint" hidden></p>
         <button id="qVer" class="linkbtn" type="button" hidden>Andere versie van dit nummer</button>
       </div>
+      <button id="qAnswers" class="primary big" type="button">Antwoorden tonen →</button>
       <div class="card">
         <div class="card-head"><h2>De lijst</h2><button id="qAll" class="ghost small" type="button"></button></div>
         <p class="hint">Titels blijven verborgen tot je ze toont. Telt niet mee voor je score.</p>
         <button id="qRetry" class="ghost qwide" type="button" hidden>Ontbrekende fragmenten opnieuw zoeken</button>
         <ol id="qList" class="qlist"></ol>
+      </div>
+      <div id="answers" class="answers" role="dialog" aria-modal="true" aria-label="Antwoorden" hidden>
+        <div class="a-top"><span id="aRound" class="a-chip"></span><button id="aClose" class="ghost small" type="button">Sluiten</button></div>
+        <div id="aBody" class="a-body">
+          <div id="aNum" class="a-num" role="img"></div>
+          <div class="a-text" aria-live="polite"><div id="aTitle" class="a-title"></div><div id="aArtist" class="a-artist"></div></div>
+        </div>
+        <div class="a-foot">
+          <div class="bar"><div id="aFill" class="qfill"></div></div>
+          <div id="aStops" class="a-stops"></div>
+          <div class="a-ctl"><button id="aPrev" class="ghost" type="button">Vorige</button><button id="aPlay" class="ghost" type="button"></button><button id="aNext" class="primary" type="button">Volgende</button><span id="aStatus"></span></div>
+        </div>
       </div>
       <audio id="qAudio" preload="auto" playsinline></audio>
     </section>

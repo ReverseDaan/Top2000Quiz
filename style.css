@@ -450,3 +450,62 @@ html[data-theme="avatar"] .deco::after { content: ""; position: absolute; left: 
 .qlist button { display: grid; grid-template-columns: 26px 1fr auto; gap: 8px; align-items: center; width: 100%; min-height: 46px; padding: 8px; border: 0; border-top: 1px solid var(--line); background: transparent; text-align: left; cursor: pointer; }
 .qlist button.on { box-shadow: inset 4px 0 0 var(--accent); }
 .qlist i, .qlist em { font-style: normal; color: var(--muted); font-size: .85rem; font-variant-numeric: tabular-nums; }
+
+/* Stijl van de pubquiz-presentatie: alleen op de muziekquizpagina's */
+@font-face { font-family: "Funnel Display"; font-weight: 400; font-display: swap; src: url("fonts/funnel-display-400.woff2") format("woff2"); }
+@font-face { font-family: "Hanken Grotesk"; font-weight: 400; font-display: swap; src: url("fonts/hanken-grotesk-400.woff2") format("woff2"); }
+@font-face { font-family: "Hanken Grotesk"; font-weight: 500; font-display: swap; src: url("fonts/hanken-grotesk-500.woff2") format("woff2"); }
+@font-face { font-family: "Hanken Grotesk"; font-weight: 600 700; font-display: swap; src: url("fonts/hanken-grotesk-600.woff2") format("woff2"); }
+html[data-theme="pubquiz"] {
+  --bg: #063c2a; --text: #fffaef; --muted: rgba(255, 250, 239, .75); --card: rgba(255, 250, 239, .06); --line: rgba(255, 250, 239, .2); --bw: 1px;
+  --radius: 20px; --radius-s: 10px; --accent: #8cf458; --accent-ink: #063c2a; --input: rgba(255, 250, 239, .08);
+  --font: "Hanken Grotesk", system-ui, sans-serif; --head: "Funnel Display", "Hanken Grotesk", sans-serif; --shadow: none; --caps: none; --track: -.01em;
+  --c-artist: #8cf458; --c-title: #e5ffd0; --c-both: #8cf458; --c-none: #ffb4a2;
+}
+html[data-theme="pubquiz"] #rain, html[data-theme="pubquiz"] .deco, html[data-theme="pubquiz"] .theme-fab { display: none; }
+html[data-theme="pubquiz"] h2 { font-weight: 400; font-size: 1.3rem; }
+html[data-theme="pubquiz"] .qtitle { font-size: clamp(2.4rem, 11vw, 3.4rem); line-height: 1; margin-bottom: 6px; }
+html[data-theme="pubquiz"] .primary { border-radius: 4.5rem; font-weight: 600; letter-spacing: 0; }
+html[data-theme="pubquiz"] .primary.big { font-size: 1.15rem; }
+html[data-theme="pubquiz"] .seg { border-radius: 4.5rem; }
+html[data-theme="pubquiz"] button:hover:not(:disabled):not(.primary):not(.play):not(.on):not(.linkbtn) { border-color: var(--accent); }
+html[data-theme="pubquiz"] button:focus-visible { outline-color: var(--text); outline-offset: 3px; }
+html[data-theme="pubquiz"] .qanswer b { font: 400 1.9rem/1.1 var(--head); color: var(--accent); margin-bottom: 6px; }
+html[data-theme="pubquiz"] .qlist { margin-top: 12px; }
+html[data-theme="pubquiz"] .qlist button { grid-template-columns: 38px 1fr auto; gap: 12px; min-height: 58px; padding: 8px 2px; }
+html[data-theme="pubquiz"] .qlist b { font-weight: 500; }
+html[data-theme="pubquiz"] .qlist i { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--text); color: var(--bg); font: 400 1.05rem/1 var(--head); }
+html[data-theme="pubquiz"] .qlist button.on { box-shadow: none; } html[data-theme="pubquiz"] .qlist button.on i { background: var(--accent); }
+
+.answers { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; background: #063c2a; color: #fffaef; overflow: auto;
+  padding: max(20px, 4vh, env(safe-area-inset-top)) max(20px, 6vw) max(20px, 4vh, env(safe-area-inset-bottom)); }
+.answers[hidden] { display: none; }
+body.answering { overflow: hidden; }
+.a-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.a-chip { background: #e5ffd0; color: #063c2a; border-radius: 4.5rem; padding: 8px 18px; font-weight: 500; font-size: clamp(.9rem, 1.3vw, 1.4rem); }
+.a-body { flex: 1 0 auto; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: clamp(24px, 5vw, 110px); padding: 3vh 0; }
+.a-num { display: grid; place-items: center; width: min(26vw, 46vh); height: min(26vw, 46vh); border-radius: 50%; border: clamp(5px, .7vw, 14px) solid #8cf458; color: #8cf458; font: 400 min(13vw, 23vh)/1 var(--head); font-variant-numeric: tabular-nums; }
+.a-title { font: 400 min(7vw, 15vh)/1.02 var(--head); letter-spacing: -.02em; color: #8cf458; text-wrap: balance; overflow-wrap: break-word; }
+.a-artist { margin-top: 2.4vh; font-size: min(3.6vw, 7.5vh); font-weight: 500; line-height: 1.15; text-wrap: balance; }
+.a-body.in .a-num { animation: a-in .5s cubic-bezier(.16, 1, .3, 1) both; } .a-body.in .a-text { animation: a-in .5s .08s cubic-bezier(.16, 1, .3, 1) both; }
+@keyframes a-in { from { opacity: 0; transform: translateY(22px); } to { opacity: 1; transform: none; } }
+.a-foot { display: grid; gap: clamp(14px, 2.4vh, 28px); }
+.a-foot .qfill { transition: width .25s linear; }
+/* de nummers als stations op een spoorlijn */
+.a-stops { position: relative; display: flex; justify-content: space-between; isolation: isolate; }
+.a-stops::before { content: ""; position: absolute; z-index: -1; left: 4px; right: 4px; top: 50%; height: 12px; margin-top: -6px; border: solid rgba(255, 250, 239, .48); border-width: 2px 0; background: repeating-linear-gradient(90deg, transparent 0 12px, rgba(255, 250, 239, .22) 12px 15px); }
+.a-stops button { width: clamp(27px, 3.2vw, 54px); aspect-ratio: 1; padding: 0; border-radius: 50%; border: 2px solid #8cf458; background: #063c2a; color: #8cf458; box-shadow: 0 0 0 3px #063c2a; font: 400 clamp(.85rem, 1.4vw, 1.5rem)/1 var(--head); cursor: pointer; }
+.a-stops .done { background: #e5ffd0; border-color: #e5ffd0; color: #063c2a; } .a-stops .now { background: #8cf458; color: #063c2a; }
+.a-ctl { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.a-ctl button { flex: 0 0 auto; min-width: 8rem; } .a-ctl span { color: rgba(255, 250, 239, .75); }
+@media (max-aspect-ratio: 1/1) {
+  .a-body { grid-template-columns: 1fr; align-content: center; gap: 4vh; }
+  .a-num { width: min(44vw, 26vh); height: min(44vw, 26vh); font-size: min(22vw, 13vh); }
+  .a-title { font-size: min(13vw, 9vh); } .a-artist { font-size: min(7vw, 4.4vh); }
+  .a-ctl button { flex: 1 1 0; min-width: 0; padding-inline: 6px; } .a-ctl span { flex-basis: 100%; text-align: center; } .a-ctl span:empty { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .a-body.in .a-num, .a-body.in .a-text { animation: none; } }
+@media (min-aspect-ratio: 1/1) and (max-height: 480px) {   /* telefoon liggend */
+  .answers { padding-block: 10px; } .a-body { padding: 6px 0; } .a-foot { gap: 8px; } .a-ctl button { padding-block: 7px; }
+  .a-num { width: 36vh; height: 36vh; font-size: 18vh; } .a-title { font-size: min(6vw, 13vh); } .a-artist { margin-top: 1vh; font-size: min(3.4vw, 7vh); }
+}

@@ -59,12 +59,15 @@
 
   function applyTheme(t) {
     t = { warm: 'matrix', fresh: 'avatar' }[t] || t;   // oude namen van deze stijlen
-    document.documentElement.dataset.theme = t;
     store.set('theme', t);
+    document.querySelectorAll('#themeMenu button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.theme === t)));
+    look(t);
+  }
+  function look(t) {   // alleen het uiterlijk; 'pubquiz' hoort bij de muziekquiz en is geen keuze in het menu
+    document.documentElement.dataset.theme = t;
     const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
     const meta = document.querySelector('meta[name=theme-color]');
     if (meta && bg) meta.setAttribute('content', bg);
-    document.querySelectorAll('#themeMenu button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.theme === t)));
     rain(t === 'matrix');
   }
   function setMenu(open) { $('themeMenu').hidden = !open; $('themeBtn').setAttribute('aria-expanded', String(open)); }
@@ -489,7 +492,8 @@
 
   function show(view) {
     ['homeView', 'quizView', 'resultsView', 'usersView', 'teamView', 'settingsView', 'setlistView'].forEach((v) => { $(v).hidden = v !== view; });
-    if (view !== 'setlistView') $('qAudio').pause();
+    if (view === 'setlistView') look('pubquiz');
+    else { $('qAudio').pause(); if (document.documentElement.dataset.theme === 'pubquiz') applyTheme(store.get('theme', 'matrix')); }
     $('homeBtn').hidden = view === 'homeView';
     document.body.classList.toggle('sub', view !== 'homeView');
     window.scrollTo(0, 0);
@@ -1272,6 +1276,8 @@
   const qa = $('qAudio'), qPicks = store.get('qPicks', null) || { chain: store.get('qPick', {}) };
   const QLS = window.Setlists.map((l) => Object.assign({ i: 0, open: new Set(), pick: qPicks[l.id] = qPicks[l.id] || {}, v: l.songs.map(() => null), loading: false, retried: false }, l));
   let q = QLS[0], qLen = store.get('qLen', 20);   // q = de geopende lijst
+  const ANS = 10, ans = { on: false, back: 0 };     // antwoordscherm: 10 seconden per nummer
+  const qMax = () => (ans.on ? ANS : qLen);
   const qCur = (i) => { const v = q.v[i]; return v && v.length ? v.find((x) => x.k === q.pick[i]) || v[0] : null; };
   const OTHER = /\b(live|remix|mix|acoustic|sped up|slowed|version|edit|unplugged|demo)\b/i;
 
@@ -1312,7 +1318,7 @@
         if (l.v[i] && l.v[i].length) continue;
         l.v[i] = null; draw();
         l.v[i] = await qVersions(l.songs[i]);
-        if (l === q && i === l.i) qSet();
+        if (l === q && i === l.i) { qSet(); if (ans.on) qPlay(true); }
         draw();
       }
     } finally { l.loading = false; draw(); }
@@ -1323,11 +1329,11 @@
     if (c) { qa.src = c.url; qa.load(); } else qa.removeAttribute('src');
     qBar(0);
   }
-  function qBar(t) { $('qFill').style.width = Math.min(100, t / qLen * 100) + '%'; $('qTime').textContent = fmt(Math.min(t, qLen)) + ' / ' + fmt(qLen); }
+  function qBar(t) { $('qFill').style.width = Math.min(100, t / qMax() * 100) + '%'; $('aFill').style.width = $('qFill').style.width; $('qTime').textContent = fmt(Math.min(t, qMax())) + ' / ' + fmt(qMax()); }
   function qGo(i) { if (i < 0 || i >= q.songs.length) return; q.i = i; $('qStatus').textContent = ''; qSet(); qRender(); }
   function qPlay(restart) {
     if (!qCur(q.i)) return;
-    if (restart || qa.ended || qa.currentTime >= qLen - 0.2) { try { qa.currentTime = 0; } catch (e) { /* nog niet geladen */ } }
+    if (restart || qa.ended || qa.currentTime >= qMax() - 0.2) { try { qa.currentTime = 0; } catch (e) { /* nog niet geladen */ } }
     const p = qa.play();
     if (p && p.catch) p.catch((e) => { if (e.name === 'NotAllowedError') $('qStatus').textContent = 'Tik nog een keer op ▶'; });
   }
@@ -1355,7 +1361,51 @@
       return '<li><button type="button" data-i="' + i + '"' + (i === q.i ? ' class="on" aria-current="true"' : '') + '><i>' + (i + 1) + '</i><span>' +
         (q.open.has(i) ? '<b>' + S.esc(x.t) + '</b><small>' + S.esc(x.a) + ' · ' + x.y + '</small>' : 'Nummer ' + (i + 1)) + '</span><em>' + note + '</em></button></li>';
     }).join('');
+    if (ans.on) aRender();
   }
+
+  /* antwoordscherm: groot nummer, titel en artiest, met het fragment erbij */
+  function aRender() {
+    const s = q.songs[q.i], n = q.songs.length, c = qCur(q.i);
+    $('aRound').textContent = 'Antwoorden · ' + q.title;
+    $('aNum').textContent = q.i + 1; $('aNum').setAttribute('aria-label', 'Nummer ' + (q.i + 1));
+    if ($('aTitle').textContent !== s.t) { $('aBody').classList.remove('in'); void $('aBody').offsetWidth; $('aBody').classList.add('in'); }
+    $('aTitle').textContent = s.t; $('aArtist').textContent = s.a;
+    $('aPrev').disabled = q.i === 0; $('aNext').disabled = q.i === n - 1;
+    $('aPlay').disabled = !c; $('aPlay').textContent = qa.paused ? '▶ Speel af' : '❚❚ Pauze';
+    $('aStatus').textContent = $('qStatus').textContent;
+    $('aStops').innerHTML = q.songs.map((x, i) => '<button type="button" data-i="' + i + '" class="' + (i === q.i ? 'now' : i < q.i ? 'done' : '') + '" aria-label="Nummer ' + (i + 1) + '"' + (i === q.i ? ' aria-current="step"' : '') + '>' + (i + 1) + '</button>').join('');
+  }
+  function aGo(i) { if (i < 0 || i >= q.songs.length) return; qGo(i); qPlay(true); }
+  function aOpen() {
+    ans.on = true; ans.back = q.i;
+    $('answers').hidden = false; document.body.classList.add('answering');
+    aGo(0); $('aNext').focus({ preventScroll: true });
+    const el = document.documentElement;
+    if (el.requestFullscreen && !document.fullscreenElement) el.requestFullscreen().catch(() => {});
+  }
+  function aClose() {
+    if (!ans.on) return;
+    ans.on = false; $('answers').hidden = true; document.body.classList.remove('answering');
+    qGo(ans.back); $('qAnswers').focus({ preventScroll: true });
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  }
+  $('qAnswers').addEventListener('click', aOpen);
+  $('aClose').addEventListener('click', aClose);
+  $('aPrev').addEventListener('click', () => aGo(q.i - 1));
+  $('aNext').addEventListener('click', () => aGo(q.i + 1));
+  $('aPlay').addEventListener('click', () => { if (qa.paused) qPlay(); else qa.pause(); });
+  $('aStops').addEventListener('click', (e) => { const b = e.target.closest('button[data-i]'); if (b) aGo(Number(b.dataset.i)); });
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) aClose(); });
+  document.addEventListener('keydown', (e) => {
+    if (!ans.on) return;
+    if (e.key === 'Escape') aClose();
+    else if (e.key === 'ArrowRight' || e.key === 'PageDown') aGo(q.i + 1);
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') aGo(q.i - 1);
+    else if (e.key === ' ' && !(e.target.closest && e.target.closest('#answers button'))) $('aPlay').click();
+    else return;
+    e.preventDefault();
+  });
   $('setlinks').innerHTML = QLS.map((l, n) => '<button type="button" class="ghost setlink" data-n="' + n + '"><span><b>Muziekquiz: ' + S.esc(l.title) + '</b><small>' + l.songs.length + ' fragmenten op volgorde, voor de quizmaster</small></span><span aria-hidden="true">›</span></button>').join('');
   $('setlinks').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-n]'); if (!b) return;
@@ -1377,7 +1427,7 @@
   $('qLen').addEventListener('click', (e) => { const b = e.target.closest('button[data-l]'); if (!b) return; qLen = Number(b.dataset.l); store.set('qLen', qLen); qBar(qa.currentTime || 0); qRender(); });
   $('qList').addEventListener('click', (e) => { const b = e.target.closest('button[data-i]'); if (b) { qGo(Number(b.dataset.i)); window.scrollTo({ top: 0, behavior: 'smooth' }); } });
   ['play', 'pause', 'ended'].forEach((ev) => qa.addEventListener(ev, qRender));
-  qa.addEventListener('timeupdate', () => { qBar(qa.currentTime); if (qa.currentTime >= qLen && !qa.paused) qa.pause(); });
+  qa.addEventListener('timeupdate', () => { qBar(qa.currentTime); if (qa.currentTime >= qMax() && !qa.paused) qa.pause(); });
   qa.addEventListener('error', async () => {   // Deezer-links verlopen na een tijdje: één keer een verse link halen
     if (!qa.getAttribute('src')) return;
     const l = q, i = l.i;
@@ -1386,7 +1436,7 @@
     const v = await qVersions(q.songs[i]);
     if (v.length) l.v[i] = v;
     if (l !== q || i !== l.i) return;
-    qSet(); q.retried = true; $('qStatus').textContent = 'Klaar: tik op ▶'; qRender();
+    qSet(); q.retried = true; $('qStatus').textContent = 'Klaar: tik op ▶'; qRender(); if (ans.on) qPlay(true);
   });
 
   /* ---------- start ---------- */

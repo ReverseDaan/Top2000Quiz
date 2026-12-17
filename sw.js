@@ -1,5 +1,5 @@
-const CACHE = 'top2000quiz-v31';
-const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'matching.js', 'stats.js', 'setlist.js', 'xlsx.js', 'sync.js', 'firebase-config.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'data/top2000.json'];
+const CACHE = 'top2000quiz-v32';
+const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'matching.js', 'stats.js', 'setlist.js', 'xlsx.js', 'sync.js', 'firebase-config.js', 'manifest.webmanifest', 'icons/icon.svg', 'fonts/funnel-display-400.woff2', 'fonts/hanken-grotesk-400.woff2', 'fonts/hanken-grotesk-500.woff2', 'fonts/hanken-grotesk-600.woff2', 'icons/icon-192.png', 'icons/icon-512.png', 'data/top2000.json'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
